@@ -59,9 +59,13 @@ file(GLOB_RECURSE GENERATOR_DEPS CONFIGURE_DEPENDS
   "${CMAKE_SOURCE_DIR}/cpp/*.jinja"
   "${CMAKE_SOURCE_DIR}/decoder/*.py"
   "${CMAKE_SOURCE_DIR}/decoder/*.jinja"
+  "${CMAKE_SOURCE_DIR}/encoder/*.py"
+  "${CMAKE_SOURCE_DIR}/encoder/*.jinja"
 )
 
 include(cmake/lira_tool.cmake)
 
 add_subdirectory(cpp)
 add_subdirectory(decoder)
+add_subdirectory(encoder)
+>>>>>>> 1f6d8fa ([encoder] Add the encoder code generator)
