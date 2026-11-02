@@ -64,6 +64,8 @@ jobs:
         run: python3 utils/protea2lira/check_ir.py --ir-path build/lira_ir/RISC_V.yaml
 
 
+
+
   decoder:
     name: Decoder generation and build
 
