@@ -80,6 +80,7 @@ jobs:
           ruby-version: "3.4"
 
 
+
       - name: Install Python dependencies
         run: pip install ruamel.yaml jinja2
 
@@ -107,6 +108,11 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.4"
+
+
+
+      - name: Install Python dependencies
+        run: pip install ruamel.yaml jinja2
 
 
       - name: Configure
