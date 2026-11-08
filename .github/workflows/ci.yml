@@ -37,7 +37,7 @@ jobs:
       - name: Run tests with coverage
         run: pytest --cov=cpp --cov-fail-under=90 --cov-report=term-missing cpp/tests
 
-  convert:
+  convert-protea:
     name: Protea IR -> LIRA IR conversion
     runs-on: ubuntu-latest
     steps:
@@ -62,6 +62,41 @@ jobs:
 
       - name: Verify the generated IR
         run: python3 utils/protea2lira/check_ir.py --ir-path build/lira_ir/RISC_V.yaml
+
+  convert-asl:
+    name: Arm A64 ASL XML -> LIRA IR conversion
+    runs-on: ubuntu-latest
+    env:
+      ARM_ASL_XML_RELEASE: ISA_A64_xml_A_profile-2026-06
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install converter dependencies
+        run: pip install "git+https://github.com/ProteusLab/LIRA@aarch64#subdirectory=python"
+
+      - name: Download Arm A64 XML
+        run: |
+          cd "$RUNNER_TEMP"
+          archive="$ARM_ASL_XML_RELEASE.tar.gz"
+          curl --fail --location --silent --show-error --retry 3 --output "$archive" \
+            "https://developer.arm.com/-/cdn-downloads/permalink/Exploration-Tools-A64-ISA/ISA_A64/$archive"
+          printf '%s  %s\n' '63a01a1696483bbe2edfef9e0f0cd053d6c1c619ec0587876cb7a60bb344f354' "$archive" | sha256sum --check
+          tar -xzf "$archive" "$ARM_ASL_XML_RELEASE"
+
+      - name: Configure
+        run: >-
+          cmake -B build -DARCH_TARGET=AArch64 -DARCH_SOURCE=ASL
+          -DASL_XML_DIR="$RUNNER_TEMP/$ARM_ASL_XML_RELEASE"
+
+      - name: Generate the LIRA IR
+        run: cmake --build build --target gen-ir
+
+      - name: Verify the generated IR
+        run: python3 utils/asl2lira/check_ir.py --ir-path build/lira_ir/AArch64.yaml
 
   generate-and-build:
     name: ${{ matrix.component }} generation and build

@@ -7,10 +7,20 @@ project(lira-simgen-lib
 
 include(cmake/CPM.cmake)
 
+set(ARCH_SOURCE "" CACHE STRING
+    "Architecture description source (Protea, ASL)")
+
+# The ASL converter uses APIs from LIRA's AArch64 branch.
+if(ARCH_SOURCE STREQUAL "ASL")
+  set(LIRA_GIT_TAG aarch64)
+else()
+  set(LIRA_GIT_TAG v0.1.3)
+endif()
+
 CPMAddPackage(
   NAME LIRA
   GITHUB_REPOSITORY ProteusLab/LIRA
-  GIT_TAG v0.1.3
+  GIT_TAG ${LIRA_GIT_TAG}
 )
 
 
@@ -27,9 +37,6 @@ set(INTERP_OUT_DIR "${CMAKE_BINARY_DIR}/interpreter"
 set(LIRA_IR_DIR "${CMAKE_BINARY_DIR}/lira_ir"
     CACHE PATH "Directory for the generated LIRA IR")
 
-set(ARCH_SOURCE "" CACHE STRING
-    "Architecture description source (Protea, ASL)")
-
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 get_filename_component(LIRA_PYTHON_ROOT "${LIRA_PYTHON_DIR}" DIRECTORY)
@@ -43,7 +50,7 @@ elseif(ARCH_SOURCE STREQUAL "Protea")
   include(cmake/fetch_protea.cmake)
   add_subdirectory(utils/protea2lira)
 elseif(ARCH_SOURCE STREQUAL "ASL")
-  message(FATAL_ERROR "ARCH_SOURCE=ASL is not implemented yet")
+  add_subdirectory(utils/asl2lira)
 else()
   message(FATAL_ERROR
     "unknown ARCH_SOURCE '${ARCH_SOURCE}' (expected Protea or ASL)")
