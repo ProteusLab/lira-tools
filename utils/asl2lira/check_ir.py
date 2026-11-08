@@ -13,9 +13,9 @@ def main() -> None:
     args = ap.parse_args()
 
     arch = read_arch(args.ir_path)
-    assert len(arch.instructions) == 2672
-    assert len(arch.snippets) == 209
-    assert len(arch.operations) == 369
+    assert len(arch.instructions) == 4077
+    assert len(arch.snippets) == 314
+    assert len(arch.operations) == 432
     print(
         f"IR OK: {len(arch.instructions)} instructions, "
         f"{len(arch.snippets)} snippets, {len(arch.operations)} ops"
