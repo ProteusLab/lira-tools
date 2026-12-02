@@ -21,7 +21,7 @@ A host may supply an already loaded architecture handle. Standalone clients obta
 4. Submit `adl_compose(base=handle, fragments=[{"fragment": yaml_text}])`.
    Each fragment defines one instruction. Composition validates all entries
    against the base and previous entries before retaining anything; a separate
-   `adl_validate` call is optional.
+   `adl_validate` call is optional. Encode and execute using the new handle.
 
 ## Documentation boundary
 
@@ -73,14 +73,16 @@ Successful validation and each composition validation entry report:
 Checks carry their own diagnostics. `encoding_checks` includes `samples` and
 `accepted_samples`; its status can be `passed`, `failed`, `inconclusive`, or
 `not_checked`. No accepted boundary sample means **inconclusive**, since valid
-interior operands may exist. Passing samples do not prove all encodings or architectural semantics.
+interior operands may exist. Use `adl_encode` and `adl_decode` for concrete
+witnesses. Passing samples do not prove all encodings or architectural semantics.
 An invalid model prevents sampling and reports `not_checked` unless an encoding
 error is already known. Invalid models/encodings fail validation and allocate
 nothing. An inconclusive sample search permits composition.
 
 Declared scalar environment effects and floating-point operation
 references can be structurally valid while `execution_support.supported=false`.
-They remain composable, and the report identifies unsupported effects. Scalar statement/width and
+They remain composable and decodable. The interpreter preflights each instruction
+and reports unsupported effects before executing it. Scalar statement/width and
 fragment bounds apply. PC read,
 write and conditional PC hooks use the same signatures in validation and runtime.
 Zero-operand bodies are validated, and equivalent empty-layout encoders are
@@ -93,8 +95,12 @@ Tools use compact output by default:
 | Call | Default | Explicit alternative |
 | --- | --- | --- |
 | `adl_compose` | `include_text=false` | `include_text=true` |
+| `adl_execute` | `trace_mode="changes"` | `trace_mode="full"` |
 | `adl_export` | Resource identity/link | `include_text=true` |
 | `adl_describe` | Compact topic/base index | Read individual example/reference topics |
+
+When `initial_state` supplies multiple views of a register, the overlapping bits
+must agree. Property order has no effect on the initialized value.
 
 `adl_export` returns `architecture: {handle, digest}` and
 `resource: {uri, name, mime_type, size}` plus an MCP `resource_link` content block.
@@ -107,8 +113,11 @@ Service JSON response payloads have a fixed 256 KiB limit. An oversized result
 is replaced by an explicit failure containing `output_bytes`,
 `max_response_bytes`, and `retrieval` (tool/arguments and an artifact URI when
 available). Read an individual documentation topic or use the export resource.
-YAML definitions/text are never partially returned. MCP artifact
-downloads deliberately bypass the tool payload limit and use the
+Oversized execution can be retried with the original arguments and
+`trace_mode="none"`. The response includes retry arguments when they fit within
+the limit and an artifact link when the arguments are too large. YAML
+definitions/text are never partially returned. MCP artifact downloads
+deliberately bypass the tool payload limit and use the
 8 MiB artifact bound. If an explicit composition text response exceeds the limit,
 the validated artifact is already retained and its export path is returned.
 

@@ -77,5 +77,9 @@ storage. Every source is read before the write. PC advances by four modulo
 | `adl_export` | `architecture`, optional `include_text=false` | identity, downloadable resource link; exact YAML text on explicit request |
 | `adl_validate` | `base`, `fragment`, optional `expected_encoding` (legacy `reservation`) | digests, derived encoding, independent model/encoding/execution checks |
 | `adl_compose` | `base`, ordered `fragments`, optional `include_text` | `architecture: {handle, digest, text?}`, `usage`, ordered `validation` reports |
+| `adl_inspect` | `architecture`, optional `instruction`, `offset`, `limit` | register names, operand definitions, constraints, static execution support, encodings, pagination |
+| `adl_encode` | `architecture`, `instruction`, `operands` | hexadecimal `word` |
+| `adl_decode` | `architecture`, `words` | decoded instruction names, raw operands, words |
+| `adl_execute` | `architecture`, `words`, optional `initial_state`, `trace_mode` | `trace_state`, `final_state`, `completed_steps` |
 
 See the [MCP interface](docs/mcp-interface.md) for request and response examples.

@@ -12,7 +12,9 @@ from pydantic import (
     Field,
     RootModel,
     model_validator,
+    with_config,
 )
+from typing_extensions import TypedDict
 
 from utils.adl.native_adl import MAX_TEXT
 
@@ -34,6 +36,7 @@ NumberText = Annotated[
     ),
 ]
 Scalar = Annotated[int, Field(strict=True, ge=0)] | NumberText
+Hex = Annotated[str, Field(pattern=r"^0x[0-9a-f]+$")]
 Handle = Annotated[
     str,
     Field(
@@ -51,6 +54,17 @@ YamlText = Annotated[
         description="Native LIRA YAML text, at most 8 MiB of UTF-8; a path is not accepted.",
     ),
 ]
+Word = Annotated[int, Field(strict=True, ge=0, le=0xFFFFFFFF)] | NumberText
+Words = Annotated[
+    list[Word],
+    Field(
+        min_length=1,
+        max_length=64,
+        description="Unsigned 32-bit words as integers or hexadecimal strings, in supplied order.",
+        examples=[["0x00200000"]],
+    ),
+]
+TraceMode = Literal["none", "changes", "full"]
 
 
 class ReservationInput(Model):
@@ -79,6 +93,12 @@ class FragmentInput(Model):
     )
 
 
+@with_config(ConfigDict(extra="forbid"))
+class MachineState(TypedDict, total=False):
+    pc: Scalar
+    registers: dict[str, dict[str, Scalar]]
+
+
 class Diagnostic(Model):
     code: str
     location: str = Field(
@@ -104,6 +124,34 @@ class ArtifactInfo(Model):
     handle: str
     digest: str
     text_bytes: int
+
+
+class FullState(Model):
+    registers: dict[str, list[Hex]]
+    pc: Hex
+
+
+class StateChanges(Model):
+    registers: dict[str, dict[str, Hex]]
+    pc: Hex | None = None
+
+
+class DecodedWord(Model):
+    step: int = Field(description="Zero-based index in the supplied words.")
+    instruction: str
+    operands: dict[str, Hex]
+    word: Hex
+
+
+class FullTraceStep(DecodedWord):
+    state: FullState
+
+
+class ChangedTraceStep(DecodedWord):
+    changes: StateChanges
+
+
+TraceStep = FullTraceStep | ChangedTraceStep
 
 
 class Envelope(Model):
@@ -141,16 +189,37 @@ class ValidationFailure(Failure):
     execution_support: ExecutionSupport | None = None
 
 
+class DecodeFailure(Failure):
+    decoded: list[DecodedWord] | None = None
+    failed_step: int | None = None
+
+
+class ExecutionFailure(Failure):
+    trace_state: list[TraceStep] | None = None
+    final_state: FullState | StateChanges | None = None
+    completed_steps: int | None = None
+    failed_step: int | None = None
+
+
 class Success(Envelope):
     status: Literal["passed"]
 
 
 class Capabilities(Model):
+    encoded_widths: list[int]
+    scalar_integer: bool
+    max_steps: int
     max_text_bytes: int
     max_response_bytes: int
     max_artifacts: int
     max_retained_bytes: int
     max_fragments: int
+    max_inspect_limit: int
+    trace_modes: list[TraceMode]
+    decode_without_execution: bool
+    max_native_statements: int
+    supported_statements: list[str]
+    unsupported: list[str]
 
 
 class BaseInfo(Model):
@@ -261,11 +330,70 @@ class ReleaseSuccess(Success):
     usage: Usage
 
 
+class RegisterFileInfo(Model):
+    name: str
+    width: int
+    count: int
+    scalable: bool
+    registers: list[str]
+    attributes: list[str]
+
+
+class OperandInterpretation(Model):
+    kind: Literal["register", "pc_relative_offset"]
+    signed: bool | None = None
+    scale: int | None = None
+    pc_basis: Literal["instruction_address"] | None = None
+    register_file: str | None = None
+    register_31: Literal["zero", "sp"] | None = None
+
+
+class OperandInfo(Model):
+    name: str
+    width: int
+    minimum: int
+    maximum: int
+    interpretation: OperandInterpretation | None = Field(
+        default=None,
+        description="Documented semantic interpretation; null means unavailable. Raw operands remain unsigned encoding fields.",
+    )
+
+
+class ConstraintInfo(Model):
+    name: str
+    text: str
+
+
+class Constraints(Model):
+    encode: ConstraintInfo | None
+    decode: ConstraintInfo | None
+
+
 class ExecutionSupport(Model):
     supported: bool = Field(
         description="Static check of semantics and reachable helpers; runtime operand validity is checked during execution."
     )
     diagnostics: list[Diagnostic]
+
+
+class InstructionInfo(Model):
+    instruction: str
+    width: int
+    mask: int
+    value: int
+    operands: list[OperandInfo]
+    constraints: Constraints
+    execution: ExecutionSupport
+
+
+class InspectSuccess(Success):
+    base_digest: str
+    state: list[RegisterFileInfo]
+    encodings: list[InstructionInfo]
+    supported_operations: list[str]
+    total: int
+    offset: int
+    next_offset: int | None
 
 
 class CheckResult(Model):
@@ -305,6 +433,24 @@ class ValidateSuccess(Success):
     execution_support: ExecutionSupport
 
 
+class EncodeSuccess(Success):
+    word: Hex
+
+
+class DecodeSuccess(Success):
+    decoded: list[DecodedWord]
+
+
+class ExecuteSuccess(Success):
+    trace_state: list[TraceStep] = Field(
+        description="Per-step full states, changes from the preceding state, or an empty list, selected by trace_mode."
+    )
+    final_state: FullState | StateChanges = Field(
+        description="Net changes from the initial state in changes mode; otherwise the complete final state."
+    )
+    completed_steps: int
+
+
 T = TypeVar("T", bound=Success)
 F = TypeVar("F", bound=Failure)
 
@@ -321,10 +467,14 @@ LoadResponse = Annotated[CallToolResult, Outcome[LoadSuccess, CapacityFailure]]
 ExportResponse = Annotated[CallToolResult, Outcome[ExportSuccess, Failure]]
 ArtifactsResponse = Annotated[CallToolResult, Outcome[ArtifactsSuccess, Failure]]
 ReleaseResponse = Annotated[CallToolResult, Outcome[ReleaseSuccess, Failure]]
+InspectResponse = Annotated[CallToolResult, Outcome[InspectSuccess, Failure]]
 ValidateResponse = Annotated[
     CallToolResult, Outcome[ValidateSuccess, ValidationFailure]
 ]
 ComposeResponse = Annotated[CallToolResult, Outcome[ComposeSuccess, CapacityFailure]]
+EncodeResponse = Annotated[CallToolResult, Outcome[EncodeSuccess, Failure]]
+DecodeResponse = Annotated[CallToolResult, Outcome[DecodeSuccess, DecodeFailure]]
+ExecuteResponse = Annotated[CallToolResult, Outcome[ExecuteSuccess, ExecutionFailure]]
 
 
 def result(

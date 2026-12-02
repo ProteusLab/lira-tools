@@ -119,6 +119,7 @@ def make_server(local: AdlSession) -> Any:
             "Use a supplied architecture handle directly, or select a pinned base with adl_describe and adl_open. Read documentation by topic. "
             "Use adl_export to download the retained YAML and adl_release to reclaim capacity. "
             "adl_compose validates atomically. Use adl_validate for a separate report. "
+            "adl_inspect lists registers and operands. adl_decode does not execute. adl_execute consumes words in supplied order. "
         ),
     )
 
@@ -205,6 +206,44 @@ def make_server(local: AdlSession) -> Any:
         )
 
     @server.tool(annotations=read, structured_output=True)
+    async def adl_inspect(
+        architecture: models.Handle,
+        instruction: (
+            Annotated[
+                str,
+                Field(
+                    strict=True,
+                    min_length=1,
+                    description="Filter by exact instruction name.",
+                ),
+            ]
+            | None
+        ) = None,
+        offset: Annotated[
+            int,
+            Field(
+                strict=True,
+                ge=0,
+                description="Instruction offset; use next_offset to fetch another page.",
+            ),
+        ] = 0,
+        limit: Annotated[
+            int,
+            Field(
+                strict=True,
+                ge=1,
+                le=200,
+                description="Maximum instructions returned per page.",
+            ),
+        ] = 100,
+    ) -> models.InspectResponse:
+        """Discover register names, operand widths, constraints, encodings and static execution support."""
+        return models.result(
+            local.adl_inspect(architecture, instruction, offset, limit),
+            models.InspectSuccess,
+        )
+
+    @server.tool(annotations=read, structured_output=True)
     async def adl_validate(
         base: models.Handle,
         fragment: models.YamlText,
@@ -257,6 +296,65 @@ def make_server(local: AdlSession) -> Any:
             models.ComposeSuccess,
             models.CapacityFailure,
             findings=True,
+        )
+
+    @server.tool(annotations=read, structured_output=True)
+    async def adl_encode(
+        architecture: models.Handle,
+        instruction: Annotated[
+            str,
+            Field(
+                strict=True,
+                min_length=1,
+                description="Exact instruction name from adl_inspect.",
+            ),
+        ],
+        operands: Annotated[
+            dict[str, models.Scalar],
+            Field(
+                description="Every raw operand field exactly once. Discover names and unsigned widths with adl_inspect.",
+                examples=[{"Rm": 2, "Rn": 1, "Rd": 0}],
+            ),
+        ],
+    ) -> models.EncodeResponse:
+        """Encode raw instruction fields to an unsigned 32-bit hexadecimal word."""
+        return models.result(
+            local.adl_encode(architecture, instruction, operands), models.EncodeSuccess
+        )
+
+    @server.tool(annotations=read, structured_output=True)
+    async def adl_decode(
+        architecture: models.Handle, words: models.Words
+    ) -> models.DecodeResponse:
+        """Decode up to 64 words to instruction names and raw fields without executing semantics."""
+        return models.result(
+            local.adl_decode(architecture, words),
+            models.DecodeSuccess,
+            models.DecodeFailure,
+        )
+
+    @server.tool(annotations=read, structured_output=True)
+    async def adl_execute(
+        architecture: models.Handle,
+        words: models.Words,
+        initial_state: Annotated[
+            models.MachineState | None,
+            Field(
+                description="Starting values for pc and named registers. Omitted values start at zero."
+            ),
+        ] = None,
+        trace_mode: models.TraceMode = "changes",
+    ) -> models.ExecuteResponse:
+        """Execute words in supplied order in a fresh zeroed machine. Return trace_state and final_state; changes mode returns per-step changes and a final net diff from the initial state. Full mode returns snapshots; none returns an empty trace_state and a full final_state. PC writes update state, not word order."""
+        return models.result(
+            local.adl_execute(
+                architecture,
+                words,
+                initial_state,
+                trace_mode,
+            ),
+            models.ExecuteSuccess,
+            models.ExecutionFailure,
         )
 
     # The SDK builds the top-level request model from each decorated signature.

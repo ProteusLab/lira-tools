@@ -80,6 +80,148 @@ def test_zero_operand_semantics_are_always_validated_and_compose_is_atomic(sessi
     assert local.adl_artifacts()["usage"]["artifacts"] == 1
 
 
+@pytest.mark.parametrize("encoder", ["encode_none", "arbitrary_empty_layout_name"])
+def test_empty_layout_encoder_is_checked_by_signature_and_behavior(session, encoder):
+    local, base = session
+    result = local.adl_compose(base, [{"fragment": fixed_fragment(encoder=encoder)}])
+    assert result["status"] == "passed", result
+    handle = result["architecture"]["handle"]
+    assert local.adl_encode(handle, "FIXED", {})["word"] == "0x00200000"
+    assert local.adl_execute(handle, ["0x00200000"])["final_state"] == {
+        "registers": {},
+        "pc": "0x4",
+    }
+    invalid = fixed_fragment(
+        encoder=encoder, encoder_body="1 32 word = const 0;\n1 = output 0 word;"
+    )
+    assert local.adl_validate(base, invalid)["encoding_checks"]["status"] == "failed"
+
+
+def interior_fragment():
+    data = YAML(typ="safe").load(ADD)
+    data["instructions"][0]["encoding"].update(
+        constraint_encode="interior_encode", constraint_decode="interior_decode"
+    )
+    data["snippets"] = [
+        {
+            "name": "interior_encode",
+            "seq": "1 5 rm = input 0;\n1 5 two = const 2;\n1 1 valid = op eq_5 rm two;\n1 = output 0 valid;",
+        },
+        {
+            "name": "interior_decode",
+            "seq": "1 32 word = input 0;\n1 32 shift = const 16;\n1 32 shifted = op lsr_32 word shift;\n1 5 rm = op extract_low_32_to_5 shifted;\n1 5 two = const 2;\n1 1 valid = op eq_5 rm two;\n1 = output 0 valid;",
+        },
+    ]
+    data["operations"] = [
+        {
+            "name": "eq_5",
+            "attributes": [],
+            "inputs": [5, 5],
+            "outputs": [1],
+            "semantic_base": "eq",
+        },
+    ]
+    return dump(data)
+
+
+def test_boundary_sampling_does_not_prove_empty_valid_domain(session):
+    local, base = session
+    fragment = interior_fragment()
+    validated = local.adl_validate(base, fragment)
+    assert validated["status"] == "passed", validated
+    assert validated["model_validity"]["status"] == "passed"
+    assert validated["encoding_checks"]["status"] == "inconclusive"
+    assert validated["encoding_checks"]["accepted_samples"] == 0
+    result = local.adl_compose(base, [{"fragment": fragment}])
+    handle = result["architecture"]["handle"]
+    assert (
+        local.adl_encode(handle, "XUADD64", {"Rm": 2, "Rn": 0, "Rd": 0})["word"]
+        == "0x00220000"
+    )
+    assert local.adl_decode(handle, ["0x00220000"])["status"] == "passed"
+    assert (
+        local.adl_encode(handle, "XUADD64", {"Rm": 1, "Rn": 0, "Rd": 0})["status"]
+        == "failed"
+    )
+    assert local.adl_decode(handle, ["0x00210000"])["status"] == "failed"
+
+
+@pytest.mark.parametrize("conditional", [False, True])
+def test_pc_hooks_are_valid_and_executable(session, conditional):
+    local, base = session
+    semantic = "1 64 pc = env pc_read;\n1 64 target = const 4096;\n"
+    semantic += (
+        "1 1 yes = const 1;\n1 = cond_env pc_write yes target;"
+        if conditional
+        else "1 = env pc_write target;"
+    )
+    fragment = fixed_fragment(semantic)
+    validated = local.adl_validate(base, fragment)
+    assert validated["status"] == "passed", validated
+    assert validated["execution_support"]["supported"]
+    result = local.adl_compose(base, [{"fragment": fragment}])
+    handle = result["architecture"]["handle"]
+    assert local.adl_execute(handle, ["0x00200000"])["final_state"]["pc"] == "0x1000"
+
+
+def test_declared_effect_model_composes_without_execution_support(session):
+    local, base = session
+    data = YAML(typ="safe").load(BASE)
+    data["environment_functions"].append(
+        {
+            "name": "memory_read",
+            "attributes": ["mem.read"],
+            "inputs": [64],
+            "outputs": [64],
+        }
+    )
+    base = local.adl_load(dump(data))["architecture"]["handle"]
+    fragment = fixed_fragment(
+        "1 64 addr = const 0;\n1 64 value = env memory_read addr;"
+    )
+    validated = local.adl_validate(base, fragment)
+    assert validated["status"] == "passed", validated
+    assert (
+        validated["model_validity"]["status"]
+        == validated["encoding_checks"]["status"]
+        == "passed"
+    )
+    assert not validated["execution_support"]["supported"]
+    result = local.adl_compose(base, [{"fragment": fragment}])
+    assert result["status"] == "passed"
+    assert not result["validation"][0]["execution_support"]["supported"]
+    handle = result["architecture"]["handle"]
+    assert local.adl_decode(handle, ["0x00200000"])["status"] == "passed"
+    assert local.adl_execute(handle, ["0x00200000"])["status"] == "unsupported"
+
+
+def test_float_reference_model_is_preserved_and_execution_preflights(session):
+    local, _ = session
+    data = YAML(typ="safe").load(BASE)
+    data["float_operations"] = [
+        {
+            "name": "float_add",
+            "attributes": [],
+            "inputs": [64, 64],
+            "outputs": [64],
+            "semantic_base": "add",
+        }
+    ]
+    base = local.adl_load(dump(data))["architecture"]["handle"]
+    fragment = fixed_fragment(
+        "1 64 zero = const 0;\n1 64 result = fop float_add zero zero;"
+    )
+    result = local.adl_validate(base, fragment)
+    assert result["status"] == "passed", result
+    assert result["model_validity"]["status"] == "passed"
+    assert not result["execution_support"]["supported"]
+    composed = local.adl_compose(base, [{"fragment": fragment}])
+    handle = composed["architecture"]["handle"]
+    assert local.adl_decode(handle, ["0x00200000"])["status"] == "passed"
+    execution = local.adl_execute(handle, ["0x00200000"])
+    assert execution["status"] == "unsupported" and execution["completed_steps"] == 0
+
+
 def test_encoding_failure_does_not_skip_model_validation(session):
     local, base = session
     fragment = ADD.replace("add_64", "missing_64").replace(
