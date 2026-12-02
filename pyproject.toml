@@ -5,10 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lira-simgen-lib"
 version = "0.1.0"
-description = "LIRA-driven simulator generator framework (common components)"
+description = "LIRA simulator generator framework and native architecture tools"
 requires-python = ">=3.10"
 dependencies = [
-    "lira-ir",
+    "lira-ir @ git+https://github.com/ProteusLab/LIRA.git@df368c2ae3030b8545d9ce5f004c7c434eefb4e8#subdirectory=python",
+    "ruamel.yaml>=0.18,<0.19",
     "jinja2",
 ]
 
@@ -23,7 +24,7 @@ where = ["."]
 include = ["lib*", "cpp*", "interpreter*", "encoder*", "decoder*", "utils*"]
 
 [tool.pytest.ini_options]
-testpaths = ["cpp/tests", "interpreter/tests"]
+testpaths = ["cpp/tests", "interpreter/tests", "utils/adl/tests"]
 pythonpath = ["."]
 
 [tool.setuptools.package-data]
