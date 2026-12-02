@@ -25,7 +25,33 @@ class Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+EntityKind = Literal[
+    "instruction",
+    "operation",
+    "snippet",
+    "float_operation",
+    "register_file",
+    "environment",
+    "table",
+    "system_register",
+]
 Name = Annotated[str, Field(strict=True, min_length=1)]
+PositiveWidth = Annotated[int, Field(strict=True, ge=1)]
+PageOffset = Annotated[int, Field(strict=True, ge=0)]
+PageLimit = Annotated[int, Field(strict=True, ge=1, le=200)]
+
+
+class EntityRef(Model):
+    kind: EntityKind
+    name: Name
+
+
+class SequenceRef(EntityRef):
+    kind: Literal["instruction", "snippet"]
+
+
+class CallableRef(EntityRef):
+    kind: Literal["operation", "float_operation", "environment"]
 
 
 NumberText = Annotated[
@@ -217,6 +243,7 @@ class Capabilities(Model):
     max_inspect_limit: int
     trace_modes: list[TraceMode]
     decode_without_execution: bool
+    definition_kinds: list[EntityKind]
     max_native_statements: int
     supported_statements: list[str]
     unsupported: list[str]
@@ -396,6 +423,150 @@ class InspectSuccess(Success):
     next_offset: int | None
 
 
+class Signature(Model):
+    inputs: list[int]
+    outputs: list[int]
+
+
+class SignatureInfo(Signature):
+    source: Literal["declared", "call_site", "body"]
+    location: str
+    call_sites: int | None = Field(
+        default=None,
+        description="Number of native caller contexts sharing this signature; location identifies the first.",
+    )
+
+
+QueryField = Literal[
+    "attributes",
+    "signatures",
+    "signature_diagnostics",
+    "definition",
+    "operands",
+    "encoding",
+    "registers",
+    "execution",
+    "documentation",
+]
+
+
+class NativeEncoding(Model):
+    encoded_size: int
+    const_mask: int
+    const_encoding_part: int
+    encode: str
+    decode: list[str]
+    constraint_encode: str
+    constraint_decode: str
+
+
+class RegisterSelection(Model):
+    width: int
+    scalable: bool
+    names: list[str]
+
+
+class EntityDocumentation(Model):
+    available: bool
+    summary: str | None = None
+    input_roles: list[str] | None = None
+    role_source: Literal["declared", "unknown"]
+    effects: list[str] | None = None
+    topics: list[str]
+
+
+class DefinitionInfo(EntityRef):
+    attributes: list[str] | None = None
+    signatures: list[SignatureInfo] | None = None
+    signature_diagnostics: list[Diagnostic] | None = None
+    definition: str | None = Field(
+        default=None,
+        description="Complete native YAML for this entity, included only on request.",
+    )
+    operands: list[OperandInfo] | None = None
+    encoding: NativeEncoding | None = None
+    registers: RegisterSelection | None = None
+    execution: ExecutionSupport | None = None
+    documentation: EntityDocumentation | None = None
+
+
+class PagedSuccess(Success):
+    base_digest: str
+    total: int
+    offset: int
+    next_offset: int | None
+
+
+class QuerySuccess(PagedSuccess):
+    items: list[DefinitionInfo]
+
+
+class ReferenceEdge(Model):
+    source: EntityRef
+    target: EntityRef
+    location: str
+    relation: str
+
+
+class RelatedEntity(EntityRef):
+    exists: bool
+    distance: int
+    via: list[ReferenceEdge]
+
+
+class DependenciesSuccess(PagedSuccess):
+    target: EntityRef
+    direction: Literal["dependencies", "callers"]
+    transitive: bool
+    items: list[RelatedEntity]
+
+
+class ShapeInfo(Model):
+    lanes_base: int
+    lanes_mult: str | None
+
+
+class ValueOrigin(Model):
+    kind: Literal[
+        "operand", "input", "constant", "dynamic_constant", "computed", "undefined"
+    ]
+    name: str | None = None
+    index: int | None = None
+    constant: str | None = None
+    statement: int | None = None
+    inputs: list[str] | None = None
+
+
+class CallArgument(Model):
+    position: int
+    value: str
+    width: int | None
+    origin: ValueOrigin
+
+
+class CallResult(Model):
+    position: int
+    value: str
+    width: int
+
+
+class CallSite(Model):
+    location: str
+    statement: int
+    statement_kind: str
+    shape: ShapeInfo
+    condition: str | None
+    arguments: list[CallArgument]
+    results: list[CallResult]
+
+
+class ExplainCallSuccess(PagedSuccess):
+    caller: SequenceRef
+    callee: CallableRef
+    callee_exists: bool
+    items: list[CallSite]
+
+
 class CheckResult(Model):
     status: Literal["passed", "failed", "not_checked", "inconclusive"]
     diagnostics: list[Diagnostic]
@@ -468,6 +639,9 @@ ExportResponse = Annotated[CallToolResult, Outcome[ExportSuccess, Failure]]
 ArtifactsResponse = Annotated[CallToolResult, Outcome[ArtifactsSuccess, Failure]]
 ReleaseResponse = Annotated[CallToolResult, Outcome[ReleaseSuccess, Failure]]
 InspectResponse = Annotated[CallToolResult, Outcome[InspectSuccess, Failure]]
+QueryResponse = Annotated[CallToolResult, Outcome[QuerySuccess, Failure]]
+DependenciesResponse = Annotated[CallToolResult, Outcome[DependenciesSuccess, Failure]]
+ExplainCallResponse = Annotated[CallToolResult, Outcome[ExplainCallSuccess, Failure]]
 ValidateResponse = Annotated[
     CallToolResult, Outcome[ValidateSuccess, ValidationFailure]
 ]

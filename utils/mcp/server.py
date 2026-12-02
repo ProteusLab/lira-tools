@@ -120,6 +120,7 @@ def make_server(local: AdlSession) -> Any:
             "Use adl_export to download the retained YAML and adl_release to reclaim capacity. "
             "adl_compose validates atomically. Use adl_validate for a separate report. "
             "adl_inspect lists registers and operands. adl_decode does not execute. adl_execute consumes words in supplied order. "
+            "Find definitions with adl_query, trace helper relationships with adl_dependencies and inspect direct calls with adl_explain_call. "
         ),
     )
 
@@ -244,6 +245,91 @@ def make_server(local: AdlSession) -> Any:
         )
 
     @server.tool(annotations=read, structured_output=True)
+    async def adl_query(
+        architecture: models.Handle,
+        kind: models.EntityKind = "instruction",
+        name: models.Name | None = None,
+        name_contains: models.Name | None = None,
+        attributes: list[models.Name] | None = None,
+        inputs: list[models.PositiveWidth] | None = None,
+        outputs: list[models.PositiveWidth] | None = None,
+        uses: models.EntityRef | None = None,
+        transitive: bool = True,
+        include_definition: bool = False,
+        refs: (
+            Annotated[list[models.EntityRef], Field(min_length=1, max_length=200)]
+            | None
+        ) = None,
+        fields: list[models.QueryField] | None = None,
+        expand_dependencies: bool = False,
+        offset: models.PageOffset = 0,
+        limit: models.PageLimit = 50,
+    ) -> models.QueryResponse:
+        """Find native definitions by name, attributes, signature or helper use. Batch refs and selected fields include documentation. Use offset and limit to page complete entities."""
+        return models.result(
+            local.adl_query(
+                architecture,
+                kind,
+                name=name,
+                name_contains=name_contains,
+                attributes=attributes,
+                inputs=inputs,
+                outputs=outputs,
+                uses=uses.model_dump() if uses is not None else None,
+                transitive=transitive,
+                include_definition=include_definition,
+                refs=[ref.model_dump() for ref in refs] if refs is not None else None,
+                fields=fields,
+                expand_dependencies=expand_dependencies,
+                offset=offset,
+                limit=limit,
+            ),
+            models.QuerySuccess,
+        )
+
+    @server.tool(annotations=read, structured_output=True)
+    async def adl_dependencies(
+        architecture: models.Handle,
+        target: models.EntityRef | None = None,
+        direction: Literal["dependencies", "callers"] = "dependencies",
+        transitive: bool = True,
+        offset: models.PageOffset = 0,
+        limit: models.PageLimit = 50,
+    ) -> models.DependenciesResponse:
+        """Trace helper dependencies or reverse callers with reference locations and shortest distances. Includes encoding helpers, tables, registers, and implicit FPU bindings. Missing referenced definitions have exists=false. Traversal terminates on cycles; pagination applies to the sorted closure."""
+        return models.result(
+            local.adl_dependencies(
+                architecture,
+                target.model_dump() if target is not None else None,
+                direction=direction,
+                transitive=transitive,
+                offset=offset,
+                limit=limit,
+            ),
+            models.DependenciesSuccess,
+        )
+
+    @server.tool(annotations=read, structured_output=True)
+    async def adl_explain_call(
+        architecture: models.Handle,
+        caller: models.SequenceRef | None = None,
+        callee: models.CallableRef | None = None,
+        offset: models.PageOffset = 0,
+        limit: models.PageLimit = 50,
+    ) -> models.ExplainCallResponse:
+        """Explain direct semantic calls in an instruction or snippet. Return positional arguments, widths, immediate origins (raw operands, inputs, constants or computed values), results and native statement locations. Roles are call-site evidence, not global semantic argument names. Encoding snippet calls are discoverable through adl_dependencies."""
+        return models.result(
+            local.adl_explain_call(
+                architecture,
+                caller.model_dump() if caller is not None else None,
+                callee.model_dump() if callee is not None else None,
+                offset=offset,
+                limit=limit,
+            ),
+            models.ExplainCallSuccess,
+        )
+
+    @server.tool(annotations=read, structured_output=True)
     async def adl_validate(
         base: models.Handle,
         fragment: models.YamlText,
@@ -306,13 +392,13 @@ def make_server(local: AdlSession) -> Any:
             Field(
                 strict=True,
                 min_length=1,
-                description="Exact instruction name from adl_inspect.",
+                description="Exact instruction name from adl_query.",
             ),
         ],
         operands: Annotated[
             dict[str, models.Scalar],
             Field(
-                description="Every raw operand field exactly once. Discover names and unsigned widths with adl_inspect.",
+                description="Every raw operand field exactly once. Discover names and unsigned widths with adl_query(fields=['operands']).",
                 examples=[{"Rm": 2, "Rn": 1, "Rd": 0}],
             ),
         ],

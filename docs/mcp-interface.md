@@ -18,7 +18,16 @@ A host may supply an already loaded architecture handle. Standalone clients obta
    through `adl_describe(topic=..., architecture=handle)`. The complete compact
    catalogue covers all 37 integer primitives. Request `operations.div_u`, for
    example, for precisely one detailed entry.
-4. Submit `adl_compose(base=handle, fragments=[{"fragment": yaml_text}])`.
+4. Retrieve exact definitions with `adl_query`. Batch `refs` can span entity
+   kinds. `fields` selects `attributes`, `signatures`, `signature_diagnostics`,
+   `definition`, `operands`, `encoding`, `registers`, and `execution`.
+   `fields=[]` returns identifiers only. Facts are included for applicable kinds.
+   Structured filters are available as an alternative to batch refs.
+   Dependency expansion is explicit
+   with `expand_dependencies=true`, includes roots, sorts by kind/name and uses
+   item pagination. `adl_dependencies` provides detailed edges and
+   missing-reference information; `adl_inspect` provides instruction and register details.
+5. Submit `adl_compose(base=handle, fragments=[{"fragment": yaml_text}])`.
    Each fragment defines one instruction. Composition validates all entries
    against the base and previous entries before retaining anything; a separate
    `adl_validate` call is optional. Encode and execute using the new handle.
@@ -112,7 +121,7 @@ close. Composed artifacts remain independent after releasing their bases.
 Service JSON response payloads have a fixed 256 KiB limit. An oversized result
 is replaced by an explicit failure containing `output_bytes`,
 `max_response_bytes`, and `retrieval` (tool/arguments and an artifact URI when
-available). Read an individual documentation topic or use the export resource.
+available). Use exact topics, smaller item pages, selected fields, or export.
 Oversized execution can be retried with the original arguments and
 `trace_mode="none"`. The response includes retry arguments when they fit within
 the limit and an artifact link when the arguments are too large. YAML

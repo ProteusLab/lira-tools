@@ -5,6 +5,8 @@ from importlib.resources import files
 import json
 from io import StringIO
 from pathlib import Path
+import sys
+
 from jsonschema import Draft202012Validator
 import pytest
 from ruamel.yaml import YAML
@@ -12,7 +14,7 @@ from ruamel.yaml import YAML
 from utils.adl import documentation
 from utils.adl.native_adl import SUPPORTED_OPS
 from utils.mcp import AdlSession, models
-from utils.mcp.service import MAX_RESPONSE_BYTES, SOURCE_REVISION
+from utils.mcp.service import BASE_DIGEST, BASE_ID, MAX_RESPONSE_BYTES, SOURCE_REVISION
 
 ROOT = Path(__file__).resolve().parents[2] / "adl"
 BASE = (Path(__file__).parent / "fixtures/base.yaml").read_text()
@@ -310,6 +312,55 @@ def test_packaged_documentation_mechanical_sources_match_installed_pin():
         assert metadata["source_hashes"][f"python/lira/{filename}"] == digest
 
 
+def test_batch_projection_and_explicit_dependency_expansion(session):
+    local, base = session
+    result = local.adl_compose(base, [{"fragment": ADD}])
+    handle = result["architecture"]["handle"]
+    refs = [
+        {"kind": "instruction", "name": "XUADD64"},
+        {"kind": "register_file", "name": "X"},
+    ]
+    response = local.adl_query(
+        handle, refs=refs, fields=["operands", "encoding", "execution", "registers"]
+    )
+    assert response["total"] == 2
+    instruction, registers = response["items"]
+    assert set(instruction) == {"kind", "name", "operands", "encoding", "execution"}
+    assert instruction["operands"][0]["name"] == "Rm"
+    assert registers["registers"]["names"][-1] == "sp"
+    models.result(response, models.QuerySuccess)
+    expanded = local.adl_query(
+        handle, refs=refs, fields=[], expand_dependencies=True, limit=2
+    )
+    assert expanded["total"] > 2 and expanded["next_offset"] == 2
+    names = []
+    while True:
+        names.extend((item["kind"], item["name"]) for item in expanded["items"])
+        if expanded["next_offset"] is None:
+            break
+        expanded = local.adl_query(
+            handle,
+            refs=refs,
+            fields=[],
+            expand_dependencies=True,
+            offset=expanded["next_offset"],
+            limit=2,
+        )
+    assert len(names) == len(set(names)) and ("operation", "add_64") in names
+    expanded = local.adl_query(
+        handle, name="XUADD64", fields=["definition"], expand_dependencies=True
+    )
+    assert all("definition" in item for item in expanded["items"])
+    assert (
+        local.adl_query(handle, refs=[{"kind": "operation", "name": "missing"}])[
+            "status"
+        ]
+        == "failed"
+    )
+    assert local.adl_query(handle, fields=["unknown"])["status"] == "failed"
+    assert local.adl_query(handle, refs=refs, name="XUADD64")["status"] == "failed"
+
+
 def test_size_limit_rejects_whole_yaml_and_provides_resource(session):
     local, base = session
     text = BASE + "\n# " + "x" * MAX_RESPONSE_BYTES
@@ -411,3 +462,165 @@ def test_composed_text_above_artifact_limit_is_a_capacity_failure(session, monke
         composed, models.ComposeSuccess, models.CapacityFailure, findings=True
     ).is_error
     assert local.adl_artifacts() == before
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.mark.anyio
+async def test_mcp_pinned_base_topics_compose_test_and_download():
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    async with (
+        stdio_client(
+            StdioServerParameters(
+                command=sys.executable, args=["-m", "utils.mcp.server"]
+            )
+        ) as (read, write),
+        ClientSession(read, write) as client,
+    ):
+        await client.initialize()
+        templates = (await client.list_resource_templates()).resource_templates
+        assert (
+            templates[0].uri_template
+            == "adl://artifacts/{architecture}/architecture.yaml"
+        )
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        assert not tools["adl_open"].annotations.read_only_hint
+        assert (
+            tools["adl_compose"].input_schema["properties"]["include_text"]["default"]
+            is False
+        )
+        assert (
+            tools["adl_execute"].input_schema["properties"]["trace_mode"]["default"]
+            == "changes"
+        )
+        assert "reservation" not in tools["adl_validate"].input_schema["required"]
+
+        async def call(name, **args):
+            result = await client.call_tool(name, args)
+            Draft202012Validator(tools[name].output_schema).validate(
+                result.structured_content
+            )
+            assert json.loads(result.content[0].text) == result.structured_content
+            return result
+
+        overview = (await call("adl_describe")).structured_content
+        base_info = overview["bases"][0]
+        assert base_info == {
+            "base_id": BASE_ID,
+            "digest": BASE_DIGEST,
+            "source_revision": SOURCE_REVISION,
+        }
+        assert (
+            await call("adl_open", base_id="missing", expected_digest=BASE_DIGEST)
+        ).is_error
+        assert (
+            await call("adl_open", base_id=BASE_ID, expected_digest="0" * 64)
+        ).is_error
+        opened = (
+            await call("adl_open", base_id=BASE_ID, expected_digest=BASE_DIGEST)
+        ).structured_content
+        assert opened["summary"]["instructions"] == 4138
+        base = opened["architecture"]["handle"]
+        assert "text" not in opened["architecture"]
+        duplicate = (
+            await call("adl_open", base_id=BASE_ID, expected_digest=BASE_DIGEST)
+        ).structured_content
+        assert (
+            duplicate["architecture"]["handle"] == base
+            and duplicate["usage"]["artifacts"] == 1
+        )
+        for topic in (
+            "operations",
+            "authoring.integer",
+            "grammar.statement",
+            "effects",
+            "operations.div_u",
+        ):
+            response = (
+                await call("adl_describe", topic=topic, architecture=base)
+            ).structured_content
+            assert response["documentation"]["topic"] == topic
+            if topic == "operations.div_u":
+                assert response["documentation"]["text"].count('<a id="') == 1
+        assert (
+            await call("adl_describe", topic="operations.missing", architecture=base)
+        ).is_error
+        selected = (
+            await call(
+                "adl_query",
+                architecture=base,
+                refs=[
+                    {"kind": "operation", "name": "add_64"},
+                    {"kind": "register_file", "name": "X"},
+                ],
+                fields=["definition", "signatures"],
+            )
+        ).structured_content
+        assert selected["total"] == 2 and all(
+            "definition" in item for item in selected["items"]
+        )
+        expanded = await call(
+            "adl_query",
+            architecture=base,
+            refs=[{"kind": "instruction", "name": "ADD_64_addsub_imm"}],
+            fields=["operands", "encoding", "execution"],
+            expand_dependencies=True,
+            limit=200,
+        )
+        assert expanded.structured_content["total"] > 1
+        validated = await call("adl_validate", base=base, fragment=ADD)
+        assert validated.structured_content["model_validity"]["status"] == "passed"
+        bad = await call(
+            "adl_validate",
+            base=base,
+            fragment=ADD,
+            expected_encoding={"width": 32, "mask": "0xffe0fc00", "value": "0x0"},
+        )
+        assert not bad.is_error and bad.structured_content["status"] == "failed"
+        composed = await call("adl_compose", base=base, fragments=[{"fragment": ADD}])
+        assert not composed.is_error
+        handle = composed.structured_content["architecture"]["handle"]
+        assert "text" not in composed.structured_content["architecture"]
+        encoded = (
+            await call(
+                "adl_encode",
+                architecture=handle,
+                instruction="XUADD64",
+                operands={"Rm": 2, "Rn": 1, "Rd": 0},
+            )
+        ).structured_content
+        result = await call(
+            "adl_execute",
+            architecture=handle,
+            words=[encoded["word"]],
+            initial_state={"registers": {"X": {"x1": 5, "x2": 7}}},
+        )
+        assert result.structured_content["final_state"] == {
+            "registers": {"X": {"x0": "0xc"}},
+            "pc": "0x4",
+        }
+        exported = await call("adl_export", architecture=handle)
+        assert exported.content[1].type == "resource_link"
+        downloaded = await client.read_resource(
+            exported.structured_content["resource"]["uri"]
+        )
+        text = downloaded.contents[0].text
+        assert (
+            hashlib.sha256(text.encode()).hexdigest()
+            == composed.structured_content["architecture"]["digest"]
+        )
+        oversized = await call("adl_export", architecture=handle, include_text=True)
+        assert (
+            oversized.is_error
+            and oversized.structured_content["diagnostics"][0]["code"]
+            == "response_size"
+        )
+        await call("adl_release", architecture=base)
+        assert (
+            await call("adl_execute", architecture=handle, words=[encoded["word"]])
+        ).structured_content["status"] == "passed"

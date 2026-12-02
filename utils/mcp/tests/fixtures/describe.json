@@ -83,6 +83,16 @@
       "full"
     ],
     "decode_without_execution": true,
+    "definition_kinds": [
+      "instruction",
+      "operation",
+      "snippet",
+      "float_operation",
+      "register_file",
+      "environment",
+      "table",
+      "system_register"
+    ],
     "max_native_statements": 100000,
     "supported_statements": [
       "input",
@@ -108,7 +118,8 @@
     "session": "Handles belong to this process. Identical text reuses a handle; adl_artifacts/adl_release manage capacity. Custom encodings are experimental relative to the base, not official Arm allocations.",
     "fragment": "One instruction per fragment; instructions, snippets and operations only. Retrieve schema.fragment and example.XUADD64. Encoding is derived; expected_encoding is an optional assertion. Legacy reservation is accepted.",
     "execution": "Words execute in supplied order in a fresh machine. PC writes change state, not the next word. Only completed steps appear after failure. Execution support is independent of model validity; encoding sampling is evidence, not a proof.",
-    "state": "initial_state uses {registers: {X: {x0: '0x1'}}, pc: '0x0'}. Omitted values start at zero. Discover register names using adl_inspect."
+    "state": "initial_state uses {registers: {X: {x0: '0x1'}}, pc: '0x0'}. Omitted values start at zero. Discover register names using adl_inspect.",
+    "retrieval": "Find definitions with adl_query, trace dependencies with adl_dependencies and inspect direct semantic calls with adl_explain_call."
   },
   "examples": {
     "XUADD64": "example.XUADD64",

@@ -1,5 +1,6 @@
 """Reusable native ADL APIs, independent of tool sessions and MCP transport."""
 
+from .exploration import ArchitectureIndex
 from .native_adl import (
     combined_arch,
     compose_text,
@@ -11,6 +12,7 @@ from .native_adl import (
 from .native_schema import fragment_schema
 
 __all__ = [
+    "ArchitectureIndex",
     "combined_arch",
     "compose_text",
     "fragment_schema",

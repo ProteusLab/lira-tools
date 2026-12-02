@@ -20,6 +20,7 @@ def composed():
     opened = session.adl_open(BASE_ID, BASE_DIGEST)
     assert opened["status"] == "passed", opened
     base = opened["architecture"]["handle"]
+    assert session.adl_query(base, name_contains="CBEQ")["total"] == 0
     result = session.adl_compose(
         base,
         [

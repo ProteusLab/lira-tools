@@ -490,7 +490,7 @@ class NoMcp:
 sys.meta_path.insert(0, NoMcp())
 from interpreter import Machine
 assert 'utils.adl' not in sys.modules
-from utils.adl import parse_arch
+from utils.adl import ArchitectureIndex, parse_arch
 assert 'utils.mcp' not in sys.modules
 from utils.mcp import AdlSession
 assert AdlSession().adl_describe()['status'] == 'passed'

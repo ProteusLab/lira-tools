@@ -7,6 +7,7 @@ import gzip
 import json
 import secrets
 from dataclasses import dataclass
+from functools import cached_property
 from importlib.resources import files
 from typing import Any
 
@@ -15,6 +16,13 @@ from lira.arch_ser_yaml import to_serializable
 
 from interpreter import Machine
 from utils.adl import documentation
+from utils.adl.exploration import (
+    ArchitectureIndex,
+    ExplorationError,
+    page,
+    ref_wire,
+    reference,
+)
 from utils.adl.native_adl import (
     KINDS,
     MAX_TEXT,
@@ -145,6 +153,10 @@ class Artifact:
     text: str
     arch: Arch
     digest: str
+
+    @cached_property
+    def index(self) -> ArchitectureIndex:
+        return ArchitectureIndex(self.arch)
 
 
 class AdlSession:
@@ -364,6 +376,7 @@ class AdlSession:
                 "max_inspect_limit": MAX_INSPECT_LIMIT,
                 "trace_modes": ["none", "changes", "full"],
                 "decode_without_execution": True,
+                "definition_kinds": list(KINDS),
                 "max_native_statements": 100000,
                 "supported_statements": [
                     "input",
@@ -390,6 +403,7 @@ class AdlSession:
                 "fragment": "One instruction per fragment; instructions, snippets and operations only. Retrieve schema.fragment and example.XUADD64. Encoding is derived; expected_encoding is an optional assertion. Legacy reservation is accepted.",
                 "execution": "Words execute in supplied order in a fresh machine. PC writes change state, not the next word. Only completed steps appear after failure. Execution support is independent of model validity; encoding sampling is evidence, not a proof.",
                 "state": "initial_state uses {registers: {X: {x0: '0x1'}}, pc: '0x0'}. Omitted values start at zero. Discover register names using adl_inspect.",
+                "retrieval": "Find definitions with adl_query, trace dependencies with adl_dependencies and inspect direct semantic calls with adl_explain_call.",
             },
             examples={"XUADD64": "example.XUADD64", "XBSEL64": "example.XBSEL64"},
         )
@@ -605,6 +619,154 @@ class AdlSession:
             next_offset=offset + limit if offset + limit < len(instructions) else None,
             supported_operations=sorted(SUPPORTED_OPS),
         )
+
+    def _exploration_failure(self, exc: ExplorationError) -> dict[str, Any]:
+        return self._reply(
+            "unsupported" if exc.unsupported else "failed", exc.diagnostics
+        )
+
+    def adl_query(
+        self,
+        architecture: str,
+        kind: str = "instruction",
+        *,
+        name: str | None = None,
+        name_contains: str | None = None,
+        attributes: list[str] | None = None,
+        inputs: list[int] | None = None,
+        outputs: list[int] | None = None,
+        uses: dict[str, Any] | None = None,
+        transitive: bool = True,
+        include_definition: bool = False,
+        refs: list[dict[str, Any]] | None = None,
+        fields: list[str] | None = None,
+        expand_dependencies: bool = False,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """Search typed native entities without executing their definitions."""
+        arguments = dict(
+            kind=kind,
+            name=name,
+            name_contains=name_contains,
+            attributes=attributes,
+            inputs=inputs,
+            outputs=outputs,
+            uses=uses,
+            transitive=transitive,
+            include_definition=include_definition,
+            refs=refs,
+            fields=fields,
+            expand_dependencies=expand_dependencies,
+            limit=limit,
+        )
+        return self._read_page("adl_query", architecture, arguments, offset)
+
+    def adl_dependencies(
+        self,
+        architecture: str,
+        target: dict[str, Any] | None = None,
+        *,
+        direction: str = "dependencies",
+        transitive: bool = True,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """Trace definitions and their callers with native reference locations."""
+        return self._read_page(
+            "adl_dependencies",
+            architecture,
+            dict(
+                target=target,
+                direction=direction,
+                transitive=transitive,
+                limit=limit,
+            ),
+            offset,
+        )
+
+    def adl_explain_call(
+        self,
+        architecture: str,
+        caller: dict[str, Any] | None = None,
+        callee: dict[str, Any] | None = None,
+        *,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """Show argument origins at direct semantic call sites, without guessing roles."""
+        return self._read_page(
+            "adl_explain_call",
+            architecture,
+            dict(
+                caller=caller,
+                callee=callee,
+                limit=limit,
+            ),
+            offset,
+        )
+
+    def _read_page(self, method, architecture, arguments, offset):
+        try:
+            artifact = self._get(architecture)
+            args = dict(arguments)
+            if method == "adl_query":
+                if args["refs"] is not None:
+                    if not isinstance(args["refs"], list):
+                        raise AdlError(
+                            "argument",
+                            "refs",
+                            "refs must be a list of exact references",
+                        )
+                    args["refs"] = [
+                        reference(ref, f"refs[{n}]")
+                        for n, ref in enumerate(args["refs"])
+                    ]
+                if args["uses"] is not None:
+                    args["uses"] = reference(args["uses"], "uses")
+                payload = artifact.index.query(offset=offset, **args)
+            elif method == "adl_dependencies":
+                root = reference(args["target"])
+                if type(args["transitive"]) is not bool:
+                    raise ExplorationError(
+                        "argument", "transitive", "transitive must be a boolean"
+                    )
+                if (
+                    args["direction"] != "callers"
+                    or root not in artifact.index.incoming
+                ):
+                    artifact.index.get(root)
+                payload = dict(
+                    target=ref_wire(root),
+                    direction=args["direction"],
+                    transitive=args["transitive"],
+                    **page(
+                        artifact.index.related(
+                            root, args["direction"], args["transitive"]
+                        ),
+                        offset,
+                        args["limit"],
+                    ),
+                )
+            else:
+                source, target = (
+                    reference(args["caller"], "caller"),
+                    reference(args["callee"], "callee"),
+                )
+                payload = dict(
+                    caller=ref_wire(source),
+                    callee=ref_wire(target),
+                    callee_exists=target in artifact.index.entities,
+                    **artifact.index.explain_call(
+                        source, target, offset, args["limit"]
+                    ),
+                )
+            payload = dict(base_digest=artifact.digest, **payload)
+            return self._reply(**payload)
+        except AdlError as exc:
+            return self._error(exc)
+        except ExplorationError as exc:
+            return self._exploration_failure(exc)
 
     @staticmethod
     def _encoding_assertion(
@@ -1047,7 +1209,7 @@ class AdlSession:
                 raise AdlError(
                     "state",
                     location,
-                    f"unknown register file {name}; use adl_inspect to list register files",
+                    f"unknown register file {name}; use adl_query with kind=register_file",
                 )
             rf = rfmap[name]
             if rf.reg_size.lanes_mult is not None:
@@ -1065,7 +1227,7 @@ class AdlSession:
                     raise AdlError(
                         "state",
                         f"{location}.{regname}",
-                        f"unknown register {regname}; use adl_inspect to list registers",
+                        f"unknown register {regname}; use adl_query with fields=['registers']",
                     )
                 width = rf.reg_size.lanes_base
                 register_path = f"{location}.{regname}"
