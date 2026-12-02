@@ -1,0 +1,33 @@
+instructions:
+  - name: XUADD64
+    attributes: []
+    operand_sizes: [5, 5, 5]
+    operand_names: [Rm, Rn, Rd]
+    encoding:
+      encoded_size: 32
+      const_encoding_part: 2097152
+      const_mask: 4292934656
+      decode: [decode_field_16_5, decode_field_5_5, decode_field_0_5]
+      encode: encode_16w5_5w5_0w5
+      constraint_decode: ''
+      constraint_encode: ''
+    semantic: |
+      1 5 rm = input 0;
+      1 5 rn = input 1;
+      1 5 rd = input 2;
+      1 64 vn = read X rn;
+      1 64 vm = read X rm;
+      1 64 vd = read X rd;
+      1 5 zr = const 31;
+      1 64 zero = const 0;
+      1 1 zn = op eq_5 rn zr;
+      1 1 zm = op eq_5 rm zr;
+      1 1 zd = op eq_5 rd zr;
+      1 64 an = op select_64 zn zero vn;
+      1 64 am = op select_64 zm zero vm;
+      1 64 sum = op add_64 an am;
+      1 1 overflow = op ult_64 sum an;
+      1 64 max = const 18446744073709551615;
+      1 64 sat = op select_64 overflow max sum;
+      1 64 result = op select_64 zd vd sat;
+      1 = write X rd result;

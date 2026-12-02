@@ -32,3 +32,5 @@ cpp = ["templates/*.jinja"]
 interpreter = ["templates/*.jinja"]
 encoder = ["templates/*.jinja"]
 decoder = ["templates/*.jinja"]
+
+"utils.adl" = ["examples/*.yaml"]

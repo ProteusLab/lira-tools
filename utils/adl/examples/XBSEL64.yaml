@@ -1,0 +1,37 @@
+instructions:
+  - name: XBSEL64
+    attributes: []
+    operand_sizes: [5, 5, 5, 5]
+    operand_names: [Ra, Rm, Rn, Rd]
+    encoding:
+      encoded_size: 32
+      const_encoding_part: 4194304
+      const_mask: 4292902912
+      decode: [decode_field_16_5, decode_field_10_5, decode_field_5_5, decode_field_0_5]
+      encode: encode_16w5_10w5_5w5_0w5
+      constraint_decode: ''
+      constraint_encode: ''
+    semantic: |
+      1 5 ra = input 0;
+      1 5 rm = input 1;
+      1 5 rn = input 2;
+      1 5 rd = input 3;
+      1 64 va = read X ra;
+      1 64 vm = read X rm;
+      1 64 vn = read X rn;
+      1 64 vd = read X rd;
+      1 5 zr = const 31;
+      1 64 zero = const 0;
+      1 1 za = op eq_5 ra zr;
+      1 1 zm = op eq_5 rm zr;
+      1 1 zn = op eq_5 rn zr;
+      1 1 zd = op eq_5 rd zr;
+      1 64 aa = op select_64 za zero va;
+      1 64 am = op select_64 zm zero vm;
+      1 64 an = op select_64 zn zero vn;
+      1 64 left = op and_64 an aa;
+      1 64 inv = op not_64 aa;
+      1 64 right = op and_64 am inv;
+      1 64 chosen = op orr_64 left right;
+      1 64 result = op select_64 zd vd chosen;
+      1 = write X rd result;
