@@ -64,6 +64,15 @@ from its pinned Git object only after verifying its digest. The runtime needs
 neither the checkout nor network access. Regenerated resources must be reviewed
 with their metadata when updating the dependency.
 
+## Evaluating helpers
+
+`adl_evaluate` runs an operation or snippet from the selected architecture.
+Pass a target with its kind and name, positional unsigned inputs, and
+`enc_base` when an encoding helper reads that dynamic constant. The response
+includes the input and output widths, hexadecimal values and executed statement
+count. Evaluation checks the reachable helper bodies for scalar, state-free
+operations before running them.
+
 ## Validation evidence
 
 `adl_validate` derives `encoding: {width, mask, value}` from the fragment.

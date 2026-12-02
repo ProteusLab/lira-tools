@@ -224,6 +224,54 @@ def test_float_reference_model_is_preserved_and_execution_preflights(session):
     assert execution["status"] == "unsupported" and execution["completed_steps"] == 0
 
 
+@pytest.mark.parametrize(
+    "value,valid",
+    [(0, True), (255, True), (256, False), (-1, False), (True, False), ("255", False)],
+)
+def test_table_values_must_fit_the_operation_output_width(session, value, valid):
+    local, _ = session
+    data = YAML(typ="safe").load(BASE)
+    data["tables_int"].append({"name": "tiny", "attributes": [], "values": [0, value]})
+    loaded = local.adl_load(dump(data))
+    assert loaded["status"] == "passed", loaded
+    base = loaded["architecture"]["handle"]
+    fragment = YAML(typ="safe").load(
+        fixed_fragment("1 8 index = const 0;\n1 8 value = op tiny_lookup index;")
+    )
+    fragment["operations"] = [
+        {
+            "name": "tiny_lookup",
+            "attributes": [],
+            "inputs": [8],
+            "outputs": [8],
+            "semantic_table": "tiny",
+        }
+    ]
+    fragment = dump(fragment)
+    usage = local.adl_artifacts()["usage"]
+    validated = local.adl_validate(base, fragment)
+    composed = local.adl_compose(base, [{"fragment": fragment}])
+    if valid:
+        assert validated["status"] == "passed", validated
+        assert composed["status"] == "passed", composed
+        handle = composed["architecture"]["handle"]
+        result = local.adl_evaluate(
+            handle, {"kind": "operation", "name": "tiny_lookup"}, [1]
+        )
+        assert result["outputs"] == [hex(value)]
+        assert local.adl_execute(handle, ["0x00200000"])["status"] == "passed"
+    else:
+        assert validated["status"] == "failed", validated
+        assert validated["model_validity"]["status"] == "failed"
+        for result in (validated, composed):
+            assert result["status"] == "failed", result
+            assert any(
+                d["code"] == "width" and d["location"].endswith("operation.tiny_lookup")
+                for d in result["diagnostics"]
+            ), result
+        assert local.adl_artifacts()["usage"] == usage
+
+
 def test_encoding_failure_does_not_skip_model_validation(session):
     local, base = session
     fragment = ADD.replace("add_64", "missing_64").replace(

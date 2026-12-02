@@ -314,6 +314,61 @@ def test_explain_call_preserves_reordered_arguments_and_multi_outputs(architectu
     assert [argument["value"] for argument in conditional["arguments"]] == ["address"]
 
 
+def test_evaluate_scalar_multi_output_tables_constants_and_native_encoder(architecture):
+    session, handle = architecture
+    pair = session.adl_evaluate(handle, ref("operation", "via_pair"), [1, 7, 3])
+    assert pair["status"] == "passed", pair
+    assert pair["outputs"] == ["0x7", "0x3"] and pair["statements_executed"] > 0
+    assert (
+        session.adl_evaluate(handle, ref("snippet", "pair_body"), [1, 7, 3])["outputs"]
+        == pair["outputs"]
+    )
+    assert session.adl_evaluate(handle, ref("operation", "table_lookup"), [3])[
+        "outputs"
+    ] == ["0x11"]
+    assert session.adl_evaluate(handle, ref("snippet", "constant_body"), [])[
+        "outputs"
+    ] == ["0x2a"]
+    assert session.adl_evaluate(handle, ref("snippet", "second_only"), [0, 7])[
+        "outputs"
+    ] == ["0x7"]
+    encoded = session.adl_evaluate(
+        handle, ref("snippet", "encode_16w5_5w5_0w5"), [2, 1, 0], enc_base="0x00200000"
+    )
+    assert encoded["outputs"] == ["0x220020"]
+    assert session.adl_evaluate(
+        handle, ref("snippet", "decode_field_16_5"), encoded["outputs"]
+    )["outputs"] == ["0x2"]
+    assert session.adl_artifacts()["usage"]["artifacts"] == 1
+
+
+@pytest.mark.parametrize(
+    "target,inputs,code",
+    [
+        (ref("operation", "stateful"), [0, 99], "unsupported_effect"),
+        (ref("snippet", "read_body"), [0], "unsupported_effect"),
+        (ref("snippet", "memory_body"), [0], "unsupported_effect"),
+        (ref("snippet", "vector_body"), [], "unsupported_shape"),
+        (ref("operation", "loop"), [0], "helper_cycle"),
+        (ref("snippet", "bad_width"), [1], "width"),
+        (ref("snippet", "other_dynamic"), [], "unsupported_constant"),
+        (ref("operation", "pair_64"), [1, 64, 0], "value"),
+        (ref("operation", "pair_64"), [1, 0], "signature"),
+        (ref("operation", "missing"), [], "reference"),
+        (ref("instruction", "MAP_FIELDS"), [], "argument"),
+    ],
+)
+def test_invalid_or_effectful_helpers_are_rejected_without_state(
+    architecture, target, inputs, code
+):
+    session, handle = architecture
+    before = session.adl_export(handle)
+    result = session.adl_evaluate(handle, target, inputs)
+    assert result["status"] in ("failed", "unsupported"), result
+    assert any(d["code"] == code for d in result["diagnostics"]), result
+    assert session.adl_export(handle) == before
+
+
 def test_invalid_queries_and_expired_handles_have_actionable_diagnostics(architecture):
     session, handle = architecture
     for kwargs in [
@@ -328,6 +383,18 @@ def test_invalid_queries_and_expired_handles_have_actionable_diagnostics(archite
             session.adl_query(handle, **kwargs)["diagnostics"][0]["code"] == "argument"
         )
     assert (
+        session.adl_evaluate(handle, ref("snippet", "encode_16w5_5w5_0w5"), [0, 0, 0])[
+            "diagnostics"
+        ][0]["location"]
+        == "enc_base"
+    )
+    assert (
+        session.adl_evaluate(handle, ref("operation", "add_64"), [True, 0])[
+            "diagnostics"
+        ][0]["location"]
+        == "inputs[0]"
+    )
+    assert (
         session.adl_dependencies(handle, ref("operation", "add_64"), direction="wrong")[
             "diagnostics"
         ][0]["location"]
@@ -337,8 +404,91 @@ def test_invalid_queries_and_expired_handles_have_actionable_diagnostics(archite
     for result in [
         session.adl_query(handle),
         session.adl_dependencies(handle, ref("operation", "add_64")),
+        session.adl_evaluate(handle, ref("operation", "add_64"), [0, 0]),
     ]:
         assert result["diagnostics"][0]["code"] == "handle"
+
+
+def test_ambiguous_snippet_requires_an_explicit_owning_operation():
+    data = YAML(typ="safe").load(BASE)
+    data["operations"] += [
+        _op("owner_8", [8], [8], semantic_func="shared_body"),
+        _op("owner_16", [16], [8], semantic_func="shared_body"),
+    ]
+    data["snippets"].append(
+        _snippet("shared_body", "1 8 x = input 0;\n1 = output 0 x;")
+    )
+    session = AdlSession()
+    handle = session.adl_load(_text(data))["architecture"]["handle"]
+    signatures = session.adl_query(handle, "snippet", name="shared_body")["items"][0][
+        "signatures"
+    ]
+    assert {tuple(item["inputs"]) for item in signatures} == {(8,), (16,)}
+    ambiguous = session.adl_evaluate(handle, ref("snippet", "shared_body"), [1])
+    assert ambiguous["status"] == "failed"
+    assert "ambiguous" in ambiguous["diagnostics"][0]["message"]
+    assert session.adl_evaluate(handle, ref("operation", "owner_8"), [1])[
+        "outputs"
+    ] == ["0x1"]
+    assert (
+        session.adl_evaluate(handle, ref("operation", "owner_16"), [1])["status"]
+        == "failed"
+    )
+
+
+def test_evaluation_statement_budget_is_enforced(architecture, monkeypatch):
+    from utils.adl import evaluation
+
+    session, handle = architecture
+    monkeypatch.setattr(evaluation, "MAX_STATEMENTS", 3)
+    result = session.adl_evaluate(handle, ref("operation", "via_pair"), [1, 7, 3])
+    assert result["status"] == "failed"
+    assert "statement execution limit" in result["diagnostics"][0]["message"]
+
+
+@pytest.mark.parametrize("depth", [64, 65])
+@pytest.mark.parametrize("shared", [False, True])
+def test_evaluation_helper_depth_boundary(depth, shared):
+    data = YAML(typ="safe").load(BASE)
+    for n in range(depth):
+        data["operations"].append(
+            _op(f"deep_{n}", [64], [64], semantic_func=f"deep_body_{n}")
+        )
+        body = "1 64 x = input 0;\n"
+        if shared and n == 0:
+            body += f"1 64 shortcut = op deep_{depth - 2} x;\n"
+        if n + 1 < depth:
+            body += f"1 64 y = op deep_{n + 1} x;\n1 = output 0 y;"
+        else:
+            body += "1 = output 0 x;"
+        data["snippets"].append(_snippet(f"deep_body_{n}", body))
+    session = AdlSession()
+    handle = session.adl_load(_text(data))["architecture"]["handle"]
+    result = session.adl_evaluate(handle, ref("operation", "deep_0"), [7])
+    if depth == 64:
+        assert result["status"] == "passed" and result["outputs"] == ["0x7"], result
+    else:
+        assert (
+            result["status"] == "failed"
+            and result["diagnostics"][0]["code"] == "helper_depth"
+        )
+
+
+def test_evaluation_does_not_initialize_unrelated_register_aliases():
+    data = YAML(typ="safe").load(BASE)
+    for n in range(sys.getrecursionlimit() + 1):
+        data["register_files"].append(
+            {
+                "name": f"alias_{n}",
+                "attributes": [] if n == 0 else [f"alias.alias_{n - 1}@0+1"],
+                "reg_size": {"lanes_base": 1, "lanes_mult": None},
+                "regs": [{"name": "a", "attributes": []}],
+            }
+        )
+    session = AdlSession()
+    handle = session.adl_load(_text(data))["architecture"]["handle"]
+    result = session.adl_evaluate(handle, ref("operation", "add_64"), [4, 5])
+    assert result["status"] == "passed" and result["outputs"] == ["0x9"], result
 
 
 def test_queries_cover_float_bindings_aliases_and_all_definition_kinds():
@@ -400,6 +550,7 @@ async def test_exploration_over_stdio_has_typed_results_and_recoverable_errors()
             "adl_query",
             "adl_dependencies",
             "adl_explain_call",
+            "adl_evaluate",
         ):
             assert tools[name].annotations.read_only_hint
             Draft202012Validator.check_schema(tools[name].input_schema)
@@ -430,3 +581,26 @@ async def test_exploration_over_stdio_has_typed_results_and_recoverable_errors()
             callee=ref("operation", "pair_64"),
         )
         assert not explained.is_error
+        evaluated = await call(
+            "adl_evaluate", target=ref("operation", "pair_64"), inputs=[1, 7, 3]
+        )
+        assert not evaluated.is_error and evaluated.structured_content["outputs"] == [
+            "0x7",
+            "0x3",
+        ]
+        for name, arguments in [
+            (
+                "adl_evaluate",
+                {"target": ref("operation", "stateful"), "inputs": [0, 7]},
+            ),
+            (
+                "adl_evaluate",
+                {"target": ref("operation", "pair_64"), "inputs": [True, 0, 0]},
+            ),
+            ("adl_query", {"limit": 0}),
+            ("adl_dependencies", {"target": ref("operation", "missing")}),
+        ]:
+            assert (await call(name, **arguments)).is_error
+        assert not (
+            await call("adl_evaluate", target=ref("operation", "add_64"), inputs=[2, 3])
+        ).is_error

@@ -84,5 +84,6 @@ storage. Every source is read before the write. PC advances by four modulo
 | `adl_query` | `architecture`, optional kind/name/attribute/signature/uses filters, batch `refs`, `fields` (including `documentation`), `expand_dependencies`, `include_definition`, pagination | matching definitions, linked documentation, signatures, optional native YAML |
 | `adl_dependencies` | `architecture`, `target: {kind, name}`, optional `direction`, `transitive`, pagination | dependency or caller closure, distances, reference locations, missing definitions |
 | `adl_explain_call` | `architecture`, `caller`, `callee`, pagination | direct semantic calls, positional arguments, widths, operand/value origins, results |
+| `adl_evaluate` | `architecture`, `target`, positional `inputs`, optional `enc_base` | scalar helper inputs/outputs, signature, statement count |
 
 See the [MCP interface](docs/mcp-interface.md) for request and response examples.

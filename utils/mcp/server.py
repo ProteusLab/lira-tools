@@ -121,6 +121,7 @@ def make_server(local: AdlSession) -> Any:
             "adl_compose validates atomically. Use adl_validate for a separate report. "
             "adl_inspect lists registers and operands. adl_decode does not execute. adl_execute consumes words in supplied order. "
             "Find definitions with adl_query, trace helper relationships with adl_dependencies and inspect direct calls with adl_explain_call. "
+            "Use adl_evaluate for state-free helpers. "
         ),
     )
 
@@ -327,6 +328,24 @@ def make_server(local: AdlSession) -> Any:
                 limit=limit,
             ),
             models.ExplainCallSuccess,
+        )
+
+    @server.tool(annotations=read, structured_output=True)
+    async def adl_evaluate(
+        architecture: models.Handle,
+        target: models.HelperRef,
+        inputs: Annotated[list[models.Scalar], Field(max_length=128)],
+        enc_base: models.Word | None = None,
+    ) -> models.EvaluateResponse:
+        """Evaluate a loaded operation or snippet with positional inputs and no machine-state bindings. Supports state-free scalar helpers of 1..128 bits, integer tables and enc_base for encoding snippets. Preflights the full helper closure and bounds execution to 100000 native statements and 64 helper calls. Discover signatures with adl_query; multi-output results preserve port order."""
+        return models.result(
+            local.adl_evaluate(
+                architecture,
+                target.model_dump(),
+                inputs,
+                enc_base=enc_base,
+            ),
+            models.EvaluateSuccess,
         )
 
     @server.tool(annotations=read, structured_output=True)

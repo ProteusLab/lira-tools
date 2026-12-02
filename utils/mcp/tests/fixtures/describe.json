@@ -93,6 +93,7 @@
       "table",
       "system_register"
     ],
+    "helper_evaluation": true,
     "max_native_statements": 100000,
     "supported_statements": [
       "input",

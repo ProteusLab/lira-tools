@@ -54,6 +54,10 @@ class CallableRef(EntityRef):
     kind: Literal["operation", "float_operation", "environment"]
 
 
+class HelperRef(EntityRef):
+    kind: Literal["operation", "snippet"]
+
+
 NumberText = Annotated[
     str,
     Field(
@@ -244,6 +248,7 @@ class Capabilities(Model):
     trace_modes: list[TraceMode]
     decode_without_execution: bool
     definition_kinds: list[EntityKind]
+    helper_evaluation: bool
     max_native_statements: int
     supported_statements: list[str]
     unsupported: list[str]
@@ -567,6 +572,15 @@ class ExplainCallSuccess(PagedSuccess):
     items: list[CallSite]
 
 
+class EvaluateSuccess(Success):
+    base_digest: str
+    target: HelperRef
+    inputs: list[Hex]
+    outputs: list[Hex]
+    signature: Signature
+    statements_executed: int
+
+
 class CheckResult(Model):
     status: Literal["passed", "failed", "not_checked", "inconclusive"]
     diagnostics: list[Diagnostic]
@@ -642,6 +656,7 @@ InspectResponse = Annotated[CallToolResult, Outcome[InspectSuccess, Failure]]
 QueryResponse = Annotated[CallToolResult, Outcome[QuerySuccess, Failure]]
 DependenciesResponse = Annotated[CallToolResult, Outcome[DependenciesSuccess, Failure]]
 ExplainCallResponse = Annotated[CallToolResult, Outcome[ExplainCallSuccess, Failure]]
+EvaluateResponse = Annotated[CallToolResult, Outcome[EvaluateSuccess, Failure]]
 ValidateResponse = Annotated[
     CallToolResult, Outcome[ValidateSuccess, ValidationFailure]
 ]

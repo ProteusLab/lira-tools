@@ -16,6 +16,7 @@ from lira.arch_ser_yaml import to_serializable
 
 from interpreter import Machine
 from utils.adl import documentation
+from utils.adl.evaluation import MAX_VALUES, evaluate_helper
 from utils.adl.exploration import (
     ArchitectureIndex,
     ExplorationError,
@@ -377,6 +378,7 @@ class AdlSession:
                 "trace_modes": ["none", "changes", "full"],
                 "decode_without_execution": True,
                 "definition_kinds": list(KINDS),
+                "helper_evaluation": True,
                 "max_native_statements": 100000,
                 "supported_statements": [
                     "input",
@@ -767,6 +769,33 @@ class AdlSession:
             return self._error(exc)
         except ExplorationError as exc:
             return self._exploration_failure(exc)
+
+    def adl_evaluate(
+        self,
+        architecture: str,
+        target: dict[str, Any],
+        inputs: list[Any],
+        *,
+        enc_base: Any = None,
+    ) -> dict[str, Any]:
+        """Evaluate a loaded scalar operation/snippet with no machine-state bindings."""
+        try:
+            artifact = self._get(architecture)
+            root = reference(target)
+            if not isinstance(inputs, list) or len(inputs) > MAX_VALUES:
+                raise AdlError(
+                    "argument",
+                    "inputs",
+                    f"inputs must be a list of at most {MAX_VALUES} scalar values",
+                )
+            values = [_value(value, f"inputs[{n}]") for n, value in enumerate(inputs)]
+            base = _value(enc_base, "enc_base", 32) if enc_base is not None else None
+            payload = evaluate_helper(artifact.index, root, values, base)
+        except AdlError as exc:
+            return self._error(exc)
+        except ExplorationError as exc:
+            return self._exploration_failure(exc)
+        return self._reply(base_digest=artifact.digest, **payload)
 
     @staticmethod
     def _encoding_assertion(

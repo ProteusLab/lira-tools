@@ -332,6 +332,7 @@ async def test_stdio_mcp_matches_native_and_domain_failure_is_not_tool_error():
             "adl_query",
             "adl_dependencies",
             "adl_explain_call",
+            "adl_evaluate",
         }
         assert not listed["adl_load"].annotations.read_only_hint
         assert not listed["adl_compose"].annotations.read_only_hint
