@@ -16,6 +16,7 @@ from lira.arch_ser_yaml import to_serializable
 
 from interpreter import Machine
 from utils.adl import documentation
+from utils.adl.encoding import encoding_fragment
 from utils.adl.evaluation import MAX_VALUES, evaluate_helper
 from utils.adl.exploration import (
     ArchitectureIndex,
@@ -416,7 +417,7 @@ class AdlSession:
                 ],
             },
             guidance={
-                "workflow": 'Read adl_query(view="summary") for the supplied handle. Use adl_describe to choose a pinned base and adl_open to retain it. Read individual documentation topics as needed. Submit an instruction fragment with adl_compose. Use adl_validate for a separate report.',
+                "workflow": 'Read adl_query(view="summary") for the supplied handle. Use adl_describe to choose a pinned base and adl_open to retain it. Read individual documentation topics as needed. Submit an instruction fragment with adl_compose. Use adl_validate for a separate report. Use adl_prepare_encoding to generate the native fields and fill in the semantic body.',
                 "output": "Composition omits text and execution returns changes by default. Use adl_export for a downloadable YAML resource, or include_text=true for deliberate raw text within the fixed response limit. Oversized responses report their size and a retrieval path.",
                 "session": "Handles belong to this process. Identical text reuses a handle; adl_artifacts/adl_release manage capacity. Custom encodings are experimental relative to the base, not official Arm allocations.",
                 "fragment": "One instruction per fragment; instructions, snippets and operations only. Retrieve schema.fragment and example.XUADD64. Encoding is derived; expected_encoding is an optional assertion. Legacy reservation is accepted.",
@@ -526,7 +527,7 @@ class AdlSession:
         return self._get(architecture).text
 
     def result_text(self, token: str) -> str:
-        """Read one exact query/dependency/call result through the resource transport."""
+        """Read one exact JSON result through the resource transport."""
         try:
             return self._retrievals.result_text(token)
         except RetrievalError as exc:
@@ -1112,6 +1113,69 @@ class AdlSession:
                     "encoding does not equal the fragment's derived encoding",
                 )
         return assigned
+
+    def adl_prepare_encoding(
+        self,
+        base: str,
+        instruction: str,
+        fixed_bits: dict[str, Any],
+        operands: list[dict[str, Any]],
+        peers: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Prepare a checked native layout without retaining a candidate."""
+        try:
+            artifact = self._get(base, "base")
+            fixed = _reservation(fixed_bits, "fixed_bits")
+            if not isinstance(instruction, str) or not instruction:
+                raise AdlError("argument", "instruction", "expected a nonempty name")
+            if not isinstance(operands, list) or len(operands) > 32:
+                raise AdlError(
+                    "argument", "operands", "expected at most 32 operand fields"
+                )
+            if peers is None:
+                peers = []
+            if not isinstance(peers, list) or len(peers) > 8:
+                raise AdlError(
+                    "argument", "peers", "expected at most eight peer reservations"
+                )
+            reservations = [_reservation(p, f"peers[{i}]") for i, p in enumerate(peers)]
+            fragment = encoding_fragment(artifact.arch, instruction, fixed, operands)
+            report = validation_report(
+                artifact.arch, parse_fragment(fragment), fixed, reservations
+            )
+        except AdlError as exc:
+            return self._error(exc)
+        except (KeyError, ValueError, TypeError) as exc:
+            diagnostics = [issue("encoding_layout", "operands", str(exc))]
+        else:
+            diagnostics = report["diagnostics"]
+        result = (
+            _envelope("failed", diagnostics)
+            if diagnostics
+            else _envelope(
+                base_digest=artifact.digest, fragment=fragment, encoding=fixed.wire()
+            )
+        )
+        size = len(json.dumps(result).encode("utf-8"))
+        if size <= MAX_RESPONSE_BYTES:
+            return result
+        limits = {"output_bytes": size, "max_response_bytes": MAX_RESPONSE_BYTES}
+        try:
+            uri = self._retrievals.retain_result(base, result)
+        except RetrievalError:
+            return self._failure(
+                "response_size",
+                "response",
+                "Preparation exceeds the response and resource limits. Use shorter names.",
+                **limits,
+            )
+        return self._failure(
+            "response_size",
+            "response",
+            "Preparation exceeds the response limit. Read the exact JSON result resource.",
+            retrieval={"tool": "resources/read", "arguments": {"uri": uri}, "uri": uri},
+            **limits,
+        )
 
     def adl_validate(
         self,

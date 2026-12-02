@@ -317,6 +317,7 @@ async def test_stdio_mcp_matches_native_and_domain_failure_is_not_tool_error():
         await client.initialize()
         listed = {tool.name: tool for tool in (await client.list_tools()).tools}
         assert set(listed) == {
+            "adl_prepare_encoding",
             "adl_describe",
             "adl_open",
             "adl_load",
@@ -345,6 +346,43 @@ async def test_stdio_mcp_matches_native_and_domain_failure_is_not_tool_error():
         )
         assert not loaded.is_error and loaded.structured_content["status"] == "passed"
         base = loaded.structured_content["architecture"]["handle"]
+        assert listed["adl_prepare_encoding"].annotations.read_only_hint
+        fixed_bits = {"width": 32, "mask": 0xFFFFFFFF, "value": 1}
+        prepare_args = {
+            "base": base,
+            "instruction": "FIXED",
+            "fixed_bits": fixed_bits,
+            "operands": [],
+        }
+        collision = await client.call_tool(
+            "adl_prepare_encoding", {**prepare_args, "peers": [fixed_bits]}
+        )
+        assert not collision.is_error
+        assert collision.structured_content["status"] == "failed"
+        diagnostic = collision.structured_content["diagnostics"][0]
+        assert diagnostic["code"] == "encoding_collision"
+        draft = await client.call_tool("adl_prepare_encoding", prepare_args)
+        assert not draft.is_error and draft.structured_content["status"] == "passed"
+        assert draft.structured_content["encoding"] == fixed_bits
+        assert (
+            draft.structured_content["base_digest"]
+            == loaded.structured_content["architecture"]["digest"]
+        )
+        fixed = await client.call_tool(
+            "adl_compose",
+            {
+                "base": base,
+                "fragments": [{"fragment": draft.structured_content["fragment"]}],
+            },
+        )
+        assert not fixed.is_error and fixed.structured_content["status"] == "passed"
+        fixed_handle = fixed.structured_content["architecture"]["handle"]
+        fixed_word = await client.call_tool(
+            "adl_encode",
+            {"architecture": fixed_handle, "instruction": "FIXED", "operands": {}},
+        )
+        assert not fixed_word.is_error
+        assert fixed_word.structured_content["word"] == "0x00000001"
         rejected = await client.call_tool(
             "adl_validate",
             {

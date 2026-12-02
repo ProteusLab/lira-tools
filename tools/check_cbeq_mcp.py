@@ -7,15 +7,23 @@ import argparse
 import asyncio
 import hashlib
 import json
+from io import StringIO
 from pathlib import Path
 import sys
 import time
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from ruamel.yaml import YAML
 
 ROOT = Path(__file__).resolve().parents[1]
 FRAGMENT = ROOT / "utils/adl/examples/CBEQ_64_regs.yaml"
+
+
+def yaml_text(document):
+    stream = StringIO()
+    YAML().dump(document, stream)
+    return stream.getvalue()
 
 
 async def run(trace_path: Path, export_path: Path) -> None:
@@ -54,7 +62,9 @@ async def run(trace_path: Path, export_path: Path) -> None:
             async with ClientSession(read, write) as client:
                 await recorded("initialize", {}, client.initialize)
                 discovered = await recorded("tools/list", {}, client.list_tools)
-                assert "adl_query" in {tool.name for tool in discovered.tools}
+                assert {"adl_prepare_encoding", "adl_query"} <= {
+                    tool.name for tool in discovered.tools
+                }
 
                 async def call(tool_name, **arguments):
                     result = await recorded(
@@ -109,16 +119,34 @@ async def run(trace_path: Path, export_path: Path) -> None:
                     expand_dependencies=False,
                 )
                 assert absent["total"] == 0
-                candidate = FRAGMENT.read_text()
+                fixed_bits = {
+                    "width": 32,
+                    "mask": "0xffe0c000",
+                    "value": "0xf4c00000",
+                }
+                prepared = await call(
+                    "adl_prepare_encoding",
+                    base=base,
+                    instruction="CBEQ_64_regs",
+                    fixed_bits=fixed_bits,
+                    operands=[
+                        {"name": "Rm", "lsb": 16, "width": 5},
+                        {"name": "imm9", "lsb": 5, "width": 9},
+                        {"name": "Rt", "lsb": 0, "width": 5},
+                    ],
+                )
+                assert prepared["base_digest"] == pinned["digest"]
+                draft = YAML().load(prepared["fragment"])
+                example = YAML().load(FRAGMENT.read_text())["instructions"][0]
+                instruction = draft["instructions"][0]
+                instruction["semantic"] = example["semantic"]
+                instruction["attributes"] = example["attributes"]
+                candidate = yaml_text(draft)
                 validated = await call(
                     "adl_validate",
                     base=base,
                     fragment=candidate,
-                    expected_encoding={
-                        "width": 32,
-                        "mask": "0xffe0c000",
-                        "value": "0xf4c00000",
-                    },
+                    expected_encoding=fixed_bits,
                 )
                 assert validated["execution_support"]["supported"]
                 composed = await call(
@@ -169,14 +197,10 @@ async def run(trace_path: Path, export_path: Path) -> None:
                 )
                 exact = json.loads(downloaded.contents[0].text)
                 assert exact["items"][0]["execution"]["supported"]
+                malformed = YAML().load(candidate)
+                malformed["snippets"][0]["attributes"] = []
                 invalid = await rejected(
-                    "adl_validate",
-                    base=base,
-                    fragment=candidate.replace(
-                        "  - name: decode_field_5_9\n",
-                        "  - name: decode_field_5_9\n    attributes: []\n",
-                        1,
-                    ),
+                    "adl_validate", base=base, fragment=yaml_text(malformed)
                 )
                 assert not invalid.is_error
                 assert (
@@ -219,18 +243,22 @@ async def run(trace_path: Path, export_path: Path) -> None:
                     words=[encoded["word"]],
                 )
                 assert decoded["decoded"][0]["instruction"] == "CBEQ_64_regs"
-                for x1, expected in [("0x2a", "0x1010"), ("0x2b", "0x1004")]:
+                for x1, expected in [
+                    ("0x2a", "0x1010"),
+                    ("0x2b", "0x1004"),
+                ]:
+                    initial = {
+                        "registers": {
+                            "X": {"x0": "0x2a", "x1": x1, "sp": "0x1234"},
+                            "NZCV": {"nzcv": "0xb"},
+                        },
+                        "pc": "0x1000",
+                    }
                     executed = await call(
                         "adl_execute",
                         architecture=architecture,
                         words=[encoded["word"]],
-                        initial_state={
-                            "registers": {
-                                "X": {"x0": "0x2a", "x1": x1, "sp": "0x1234"},
-                                "NZCV": {"nzcv": "0xb"},
-                            },
-                            "pc": "0x1000",
-                        },
+                        initial_state=initial,
                     )
                     assert executed["final_state"] == {
                         "registers": {},

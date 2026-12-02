@@ -114,7 +114,7 @@
     ]
   },
   "guidance": {
-    "workflow": "Read adl_query(view=\"summary\") for the supplied handle. Use adl_describe to choose a pinned base and adl_open to retain it. Read individual documentation topics as needed. Submit an instruction fragment with adl_compose. Use adl_validate for a separate report.",
+    "workflow": "Read adl_query(view=\"summary\") for the supplied handle. Use adl_describe to choose a pinned base and adl_open to retain it. Read individual documentation topics as needed. Submit an instruction fragment with adl_compose. Use adl_validate for a separate report. Use adl_prepare_encoding to generate the native fields and fill in the semantic body.",
     "output": "Composition omits text and execution returns changes by default. Use adl_export for a downloadable YAML resource, or include_text=true for deliberate raw text within the fixed response limit. Oversized responses report their size and a retrieval path.",
     "session": "Handles belong to this process. Identical text reuses a handle; adl_artifacts/adl_release manage capacity. Custom encodings are experimental relative to the base, not official Arm allocations.",
     "fragment": "One instruction per fragment; instructions, snippets and operations only. Retrieve schema.fragment and example.XUADD64. Encoding is derived; expected_encoding is an optional assertion. Legacy reservation is accepted.",

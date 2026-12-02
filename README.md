@@ -115,6 +115,7 @@ success/failure output schemas; the server validates its responses.
 | `adl_explain_call` | `architecture`, `caller`, `callee`, pagination, `max_bytes`, `cursor` | direct semantic calls, positional arguments, widths, operand/value origins, results |
 | `adl_evaluate` | `architecture`, `target`, positional `inputs`, optional `enc_base` | scalar helper inputs/outputs, signature, statement count |
 | `adl_validate` | `base`, `fragment`, optional `expected_encoding` (legacy `reservation`) | digests, derived encoding, independent model/encoding/execution checks |
+| `adl_prepare_encoding` | `base`, `instruction`, `fixed_bits`, ordered `operands`, optional `peers` | editable native fragment with encoding helpers and an empty semantic body |
 | `adl_compose` | `base`, ordered `fragments`, optional `include_text` | `architecture: {handle, digest, text?}`, `usage`, ordered `validation` reports |
 | `adl_encode` | `architecture`, `instruction`, `operands` | hexadecimal `word` |
 | `adl_decode` | `architecture`, `words` | decoded instruction names, raw operands, words |

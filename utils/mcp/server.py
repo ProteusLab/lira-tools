@@ -141,6 +141,7 @@ def make_server(local: AdlSession) -> Any:
             "Use adl_evaluate for state-free helpers. "
             "Query, dependencies and explain_call accept max_bytes and cursor. Resume with architecture, cursor and optional max_bytes only. "
             'Read adl_query(view="summary") for the selected architecture. '
+            "Use adl_prepare_encoding to generate a fragment with an empty semantic body. "
         ),
     )
 
@@ -391,6 +392,29 @@ def make_server(local: AdlSession) -> Any:
                 enc_base=enc_base,
             ),
             models.EvaluateSuccess,
+        )
+
+    @server.tool(annotations=read, structured_output=True)
+    async def adl_prepare_encoding(
+        base: models.Handle,
+        instruction: models.Name,
+        fixed_bits: models.ReservationInput,
+        operands: Annotated[list[models.OperandField], Field(max_length=32)],
+        peers: (
+            Annotated[list[models.ReservationInput], Field(max_length=8)] | None
+        ) = None,
+    ) -> models.PrepareResponse:
+        """Generate native YAML with an empty semantic body. Fields use semantic input order and least-significant bit offsets."""
+        return models.result(
+            local.adl_prepare_encoding(
+                base,
+                instruction,
+                fixed_bits.model_dump(),
+                [f.model_dump() for f in operands],
+                [p.model_dump() for p in peers or []],
+            ),
+            models.PrepareSuccess,
+            findings=True,
         )
 
     @server.tool(annotations=read, structured_output=True)

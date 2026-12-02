@@ -141,6 +141,12 @@ class FragmentInput(Model):
     )
 
 
+class OperandField(Model):
+    name: Name
+    lsb: Annotated[int, Field(strict=True, ge=0, le=31)]
+    width: Annotated[int, Field(strict=True, ge=1, le=32)]
+
+
 @with_config(ConfigDict(extra="forbid"))
 class MachineState(TypedDict, total=False):
     pc: Scalar
@@ -656,6 +662,12 @@ class ValidateSuccess(Success):
     execution_support: ExecutionSupport
 
 
+class PrepareSuccess(Success):
+    base_digest: str
+    fragment: str
+    encoding: ReservationInput
+
+
 class EncodeSuccess(Success):
     word: Hex
 
@@ -692,6 +704,7 @@ ArtifactsResponse = Annotated[CallToolResult, Outcome[ArtifactsSuccess, Failure]
 ReleaseResponse = Annotated[CallToolResult, Outcome[ReleaseSuccess, Failure]]
 InspectResponse = Annotated[CallToolResult, Outcome[InspectSuccess, Failure]]
 QueryResponse = Annotated[CallToolResult, Outcome[QuerySuccess, Failure]]
+PrepareResponse = Annotated[CallToolResult, Outcome[PrepareSuccess, Failure]]
 DependenciesResponse = Annotated[CallToolResult, Outcome[DependenciesSuccess, Failure]]
 ExplainCallResponse = Annotated[CallToolResult, Outcome[ExplainCallSuccess, Failure]]
 EvaluateResponse = Annotated[CallToolResult, Outcome[EvaluateSuccess, Failure]]

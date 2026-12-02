@@ -34,7 +34,16 @@ using steps 1 and 2.
    with `expand_dependencies=true`, includes roots, sorts by kind/name and uses
    item pagination. `adl_dependencies` provides detailed edges and
    missing-reference information; `adl_inspect` provides instruction and register details.
-5. Submit `adl_compose(base=handle, fragments=[{"fragment": yaml_text}])`.
+5. Call `adl_prepare_encoding(base, instruction, fixed_bits, operands, peers)`
+   to build the native layout. Supply width 32, a nonzero mask and its fixed
+   value. The mask and operand fields must cover all 32 bits without overlap. Each
+   operand has a name, least-significant bit (`lsb`) and width, in semantic
+   input order. The tool checks for encoding collisions against the base and
+   any reservations supplied in the optional `peers` list. The result gives
+   the base digest, fixed-bit encoding, and draft YAML with any missing encoding
+   helpers and an empty semantic body. Preparing a draft allocates no architecture
+   handle. Fill in the instruction's behavior before submitting the fragment.
+6. Submit `adl_compose(base=handle, fragments=[{"fragment": yaml_text}])`.
    Each fragment defines one instruction. Composition validates all entries
    against the base and previous entries before retaining anything; a separate
    `adl_validate` call is optional. Encode and execute using the new handle.
@@ -145,6 +154,7 @@ definitions/text are never partially returned. MCP artifact downloads
 deliberately bypass the tool payload limit and use the
 8 MiB artifact bound. If an explicit composition text response exceeds the limit,
 the validated artifact is already retained and its export path is returned.
+Oversized `adl_prepare_encoding` responses include an exact JSON result URI.
 
 Stdio requests use one UTF-8 JSON message per line. The line limit is 64 MiB plus 16 KiB for the request envelope, including JSON
 escapes. Each fragment has its own 8 MiB input limit. Oversized lines produce a JSON-RPC parse
