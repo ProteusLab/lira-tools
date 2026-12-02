@@ -19,7 +19,7 @@ jobs:
         run: pip install "black==26.10.1"
 
       - name: Check formatting
-        run: black --check lib cpp interpreter utils/adl
+        run: black --check lib cpp interpreter utils/adl tools
 
   test:
     name: Python unit tests

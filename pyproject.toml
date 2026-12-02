@@ -33,4 +33,4 @@ interpreter = ["templates/*.jinja"]
 encoder = ["templates/*.jinja"]
 decoder = ["templates/*.jinja"]
 
-"utils.adl" = ["examples/*.yaml"]
+"utils.adl" = ["examples/*.yaml", "resources/*.json", "resources/*.gz"]

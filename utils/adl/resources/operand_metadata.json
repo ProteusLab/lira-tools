@@ -1,0 +1,92 @@
+{
+  "CBZ_32_compbranch": {
+    "definition_digest": "fa230666f77f3b3152e9574afca183de5c993060de0964d871c49ac65342657b",
+    "source": "Arm A64 XML 2026-03: cbz.xml",
+    "operands": {
+      "imm19": {
+        "kind": "pc_relative_offset",
+        "signed": true,
+        "scale": 4,
+        "pc_basis": "instruction_address"
+      },
+      "Rt": {
+        "kind": "register",
+        "register_file": "X",
+        "register_31": "zero"
+      }
+    }
+  },
+  "CBZ_64_compbranch": {
+    "definition_digest": "74e11f1aad0c28f72d9e2d4f0add815cb761decb1993f03086a3f8f9d9760a6e",
+    "source": "Arm A64 XML 2026-03: cbz.xml",
+    "operands": {
+      "imm19": {
+        "kind": "pc_relative_offset",
+        "signed": true,
+        "scale": 4,
+        "pc_basis": "instruction_address"
+      },
+      "Rt": {
+        "kind": "register",
+        "register_file": "X",
+        "register_31": "zero"
+      }
+    }
+  },
+  "CBNZ_32_compbranch": {
+    "definition_digest": "d2d0f6df2f823adbc2a3cb0acd2ca0ddd462d26cde8680b9a59e15c0f1dd7a99",
+    "source": "Arm A64 XML 2026-03: cbnz.xml",
+    "operands": {
+      "imm19": {
+        "kind": "pc_relative_offset",
+        "signed": true,
+        "scale": 4,
+        "pc_basis": "instruction_address"
+      },
+      "Rt": {
+        "kind": "register",
+        "register_file": "X",
+        "register_31": "zero"
+      }
+    }
+  },
+  "CBNZ_64_compbranch": {
+    "definition_digest": "a80763328eadae3ed07c6a542a70f8d95ad90acc69bce9a0a76651b73d8c0209",
+    "source": "Arm A64 XML 2026-03: cbnz.xml",
+    "operands": {
+      "imm19": {
+        "kind": "pc_relative_offset",
+        "signed": true,
+        "scale": 4,
+        "pc_basis": "instruction_address"
+      },
+      "Rt": {
+        "kind": "register",
+        "register_file": "X",
+        "register_31": "zero"
+      }
+    }
+  },
+  "CBEQ_64_regs": {
+    "definition_digest": "fed11c5220c15ea59f5d1aed24b23b0aa996be85a257df771dae5abb39c1c10d",
+    "source": "Arm A64 XML 2026-03: cbcc_regs.xml CBEQ_64_regs",
+    "operands": {
+      "Rm": {
+        "kind": "register",
+        "register_file": "X",
+        "register_31": "zero"
+      },
+      "imm9": {
+        "kind": "pc_relative_offset",
+        "signed": true,
+        "scale": 4,
+        "pc_basis": "instruction_address"
+      },
+      "Rt": {
+        "kind": "register",
+        "register_file": "X",
+        "register_31": "zero"
+      }
+    }
+  }
+}
