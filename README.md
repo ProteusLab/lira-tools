@@ -39,6 +39,32 @@ at [utils/mcp/tests/fixtures/base.yaml](utils/mcp/tests/fixtures/base.yaml).
 The pinned full base has SHA-256
 `b223ede2269dd2b197b31b5c990a381403a53bf5498efd796e8e33cf264ba7ab`.
 
+## Native fragments
+
+Fragments are YAML mappings containing `instructions`, `snippets`, and
+`operations`. They may reference existing base helpers or add native helpers.
+They cannot define or replace register files, environment functions, tables,
+or base instructions. One fragment defines one instruction. Two passing
+examples are [XUADD64](utils/adl/examples/XUADD64.yaml) and
+[XBSEL64](utils/adl/examples/XBSEL64.yaml). Each uses a 32-bit experimental
+encoding and the base's native decode/encode snippets and integer operations.
+These bit patterns are checked against the pinned base, not reserved by Arm.
+Encodings use native `decode_field_<offset>_<width>` and
+`encode_<offset>w<width>_...` layouts whose fields cover exactly the variable
+bits of the reservation.
+
+The two example reservations are:
+
+| Instruction | Width | Mask | Value |
+| --- | ---: | ---: | ---: |
+| XUADD64 | 32 | `0xffe0fc00` | `0x00200000` |
+| XBSEL64 | 32 | `0xffe08000` | `0x00400000` |
+
+The fixed case uses 64-bit scalar X registers. Register 31 reads as zero and
+discards writes in these instruction semantics, preserving the base's SP
+storage. Every source is read before the write. PC advances by four modulo
+`2**64` unless an instruction uses the supported `pc_write` hook.
+
 ## MCP tools
 
 | Tool | Arguments | Success payload |
@@ -49,5 +75,7 @@ The pinned full base has SHA-256
 | `adl_artifacts` | none | retained handles, digests, text sizes, `usage` |
 | `adl_release` | `architecture` | `released`, `usage` |
 | `adl_export` | `architecture`, optional `include_text=false` | identity, downloadable resource link; exact YAML text on explicit request |
+| `adl_validate` | `base`, `fragment`, optional `expected_encoding` (legacy `reservation`) | digests, derived encoding, independent model/encoding/execution checks |
+| `adl_compose` | `base`, ordered `fragments`, optional `include_text` | `architecture: {handle, digest, text?}`, `usage`, ordered `validation` reports |
 
 See the [MCP interface](docs/mcp-interface.md) for request and response examples.

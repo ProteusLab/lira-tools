@@ -18,6 +18,10 @@ A host may supply an already loaded architecture handle. Standalone clients obta
    through `adl_describe(topic=..., architecture=handle)`. The complete compact
    catalogue covers all 37 integer primitives. Request `operations.div_u`, for
    example, for precisely one detailed entry.
+4. Submit `adl_compose(base=handle, fragments=[{"fragment": yaml_text}])`.
+   Each fragment defines one instruction. Composition validates all entries
+   against the base and previous entries before retaining anything; a separate
+   `adl_validate` call is optional.
 
 ## Documentation boundary
 
@@ -51,12 +55,44 @@ from its pinned Git object only after verifying its digest. The runtime needs
 neither the checkout nor network access. Regenerated resources must be reviewed
 with their metadata when updating the dependency.
 
+## Validation evidence
+
+`adl_validate` derives `encoding: {width, mask, value}` from the fragment.
+`expected_encoding` optionally asserts those values. `reservation` is an input
+alias and an output alias for `encoding`; do not supply both input names.
+Composition also accepts an optional `instruction` assertion.
+
+Successful validation and each composition validation entry report:
+
+| Field | Meaning |
+| --- | --- |
+| `model_validity` | Structural signatures, references and fragment rules |
+| `encoding_checks` | Layout/collision checks and bounded native round-trip evidence |
+| `execution_support` | Static support for semantics and reachable helpers |
+
+Checks carry their own diagnostics. `encoding_checks` includes `samples` and
+`accepted_samples`; its status can be `passed`, `failed`, `inconclusive`, or
+`not_checked`. No accepted boundary sample means **inconclusive**, since valid
+interior operands may exist. Passing samples do not prove all encodings or architectural semantics.
+An invalid model prevents sampling and reports `not_checked` unless an encoding
+error is already known. Invalid models/encodings fail validation and allocate
+nothing. An inconclusive sample search permits composition.
+
+Declared scalar environment effects and floating-point operation
+references can be structurally valid while `execution_support.supported=false`.
+They remain composable, and the report identifies unsupported effects. Scalar statement/width and
+fragment bounds apply. PC read,
+write and conditional PC hooks use the same signatures in validation and runtime.
+Zero-operand bodies are validated, and equivalent empty-layout encoders are
+checked by signature and native behavior rather than helper spelling.
+
 ## Output defaults
 
 Tools use compact output by default:
 
 | Call | Default | Explicit alternative |
 | --- | --- | --- |
+| `adl_compose` | `include_text=false` | `include_text=true` |
 | `adl_export` | Resource identity/link | `include_text=true` |
 | `adl_describe` | Compact topic/base index | Read individual example/reference topics |
 
@@ -64,7 +100,7 @@ Tools use compact output by default:
 `resource: {uri, name, mime_type, size}` plus an MCP `resource_link` content block.
 Hosts download the exact YAML using `resources/read` at
 `adl://artifacts/{handle}/architecture.yaml`. Resources expire on release/session
-close.
+close. Composed artifacts remain independent after releasing their bases.
 `adl_load(text, format)` provides explicit full-YAML import.
 
 Service JSON response payloads have a fixed 256 KiB limit. An oversized result
@@ -73,11 +109,13 @@ is replaced by an explicit failure containing `output_bytes`,
 available). Read an individual documentation topic or use the export resource.
 YAML definitions/text are never partially returned. MCP artifact
 downloads deliberately bypass the tool payload limit and use the
-8 MiB artifact bound.
+8 MiB artifact bound. If an explicit composition text response exceeds the limit,
+the validated artifact is already retained and its export path is returned.
 
-Stdio requests use one UTF-8 JSON message per line. The line limit allows JSON
-escaping of a full 8 MiB YAML string. Oversized lines produce a JSON-RPC parse
+Stdio requests use one UTF-8 JSON message per line. The line limit is 64 MiB plus 16 KiB for the request envelope, including JSON
+escapes. Each fragment has its own 8 MiB input limit. Oversized lines produce a JSON-RPC parse
 error with a null ID. The server resumes reading at the next line.
 
 All tools publish typed input/output schemas and versioned diagnostic envelopes.
-Invocation, capacity and response-size failures use `isError=true`.
+Validation findings use `isError=false`; invocation, capacity and response-size
+failures use `isError=true`.

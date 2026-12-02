@@ -2,13 +2,60 @@
 
 import hashlib
 from importlib.resources import files
+import json
+from io import StringIO
 from pathlib import Path
+from jsonschema import Draft202012Validator
 import pytest
-from utils.adl import documentation
-from utils.mcp import AdlSession, models
-from utils.mcp.service import MAX_RESPONSE_BYTES
+from ruamel.yaml import YAML
 
+from utils.adl import documentation
+from utils.adl.native_adl import SUPPORTED_OPS
+from utils.mcp import AdlSession, models
+from utils.mcp.service import MAX_RESPONSE_BYTES, SOURCE_REVISION
+
+ROOT = Path(__file__).resolve().parents[2] / "adl"
 BASE = (Path(__file__).parent / "fixtures/base.yaml").read_text()
+ADD = (ROOT / "examples/XUADD64.yaml").read_text()
+SELECT = (ROOT / "examples/XBSEL64.yaml").read_text()
+
+
+def dump(data):
+    stream = StringIO()
+    YAML().dump(data, stream)
+    return stream.getvalue()
+
+
+def fixed_fragment(semantic="", encoder="encode_none", encoder_body=None):
+    return dump(
+        {
+            "instructions": [
+                {
+                    "name": "FIXED",
+                    "attributes": [],
+                    "operand_sizes": [],
+                    "operand_names": [],
+                    "encoding": {
+                        "encoded_size": 32,
+                        "const_mask": 0xFFFFFFFF,
+                        "const_encoding_part": 0x00200000,
+                        "encode": encoder,
+                        "decode": [],
+                        "constraint_encode": "",
+                        "constraint_decode": "",
+                    },
+                    "semantic": semantic,
+                }
+            ],
+            "snippets": [
+                {
+                    "name": encoder,
+                    "seq": encoder_body
+                    or "1 32 word = dyn_const enc_base;\n1 = output 0 word;",
+                }
+            ],
+        }
+    )
 
 
 @pytest.fixture
@@ -17,6 +64,99 @@ def session():
     base = local.adl_load(BASE)["architecture"]["handle"]
     yield local, base
     local.close()
+
+
+def test_zero_operand_semantics_are_always_validated_and_compose_is_atomic(session):
+    local, base = session
+    invalid = fixed_fragment("1 64 x = const 1;\n1 64 y = op missing_64 x;")
+    result = local.adl_validate(base, invalid)
+    assert result["status"] == "failed"
+    assert result["model_validity"]["status"] == "failed"
+    assert any("missing_64" in d["message"] for d in result["diagnostics"])
+    assert (
+        local.adl_compose(base, [{"fragment": ADD}, {"fragment": invalid}])["status"]
+        == "failed"
+    )
+    assert local.adl_artifacts()["usage"]["artifacts"] == 1
+
+
+def test_encoding_failure_does_not_skip_model_validation(session):
+    local, base = session
+    fragment = ADD.replace("add_64", "missing_64").replace(
+        "encode_16w5_5w5_0w5", "wrong_encoder"
+    )
+    result = local.adl_validate(base, fragment)
+    assert result["model_validity"]["status"] == "failed"
+    assert result["encoding_checks"]["status"] == "failed"
+
+
+def test_derived_encoding_assertions_and_compatibility_alias(session):
+    local, base = session
+    result = local.adl_validate(base, ADD)
+    expected = {"width": 32, "mask": 0xFFE0FC00, "value": 0x00200000}
+    assert result["encoding"] == result["reservation"] == expected
+    assert (
+        local.adl_validate(base, ADD, expected_encoding=expected)["status"] == "passed"
+    )
+    assert local.adl_validate(base, ADD, expected)["status"] == "passed"
+    bad = local.adl_validate(base, ADD, expected, expected_encoding=expected)
+    assert bad["status"] == "failed" and bad["diagnostics"][0]["code"] == "argument"
+    bad = local.adl_validate(base, ADD, expected_encoding={**expected, "value": 0})
+    assert (
+        bad["status"] == "failed"
+        and bad["diagnostics"][0]["location"] == "expected_encoding"
+    )
+    bad = local.adl_compose(base, [{"fragment": ADD, "instruction": "wrong"}])
+    assert (
+        bad["status"] == "failed" and local.adl_artifacts()["usage"]["artifacts"] == 1
+    )
+    assert bad["diagnostics"][0]["location"] == "fragments[0].instruction"
+
+
+def test_all_exact_documentation_topics_and_architecture_bound_instances(session):
+    local, base = session
+    catalogue = local.adl_describe("operations", base)["documentation"]
+    assert (
+        catalogue["architecture"]["digest"] == hashlib.sha256(BASE.encode()).hexdigest()
+    )
+    assert {item["id"] for item in catalogue["instances"]} <= SUPPORTED_OPS
+    assert {
+        topic.removeprefix("operations.")
+        for topic in documentation.topics()
+        if topic.startswith("operations.")
+    } == SUPPORTED_OPS
+    for primitive in SUPPORTED_OPS:
+        response = local.adl_describe(f"operations.{primitive}", base)
+        models.result(response, models.DescribeSuccess)
+        entry = response["documentation"]
+        assert entry["text"].count('<a id="') == 1
+        assert f'<a id="{primitive}"></a>' in entry["text"]
+        assert entry["source_revision"] == SOURCE_REVISION and entry["source_hashes"]
+        assert all(instance["id"] == primitive for instance in entry["instances"])
+    assert "instances" not in local.adl_describe("operations")["documentation"]
+    for topic in (
+        "grammar.statement",
+        "effects",
+        "authoring.integer",
+        "example.integer_saturating_add",
+        "example.XUADD64",
+        "example.XBSEL64",
+    ):
+        assert local.adl_describe(topic)["documentation"]["text"]
+    for topic in (
+        "operations.missing",
+        "operations.div_u.extra",
+        "grammar",
+        "examples",
+    ):
+        result = local.adl_describe(topic)
+        assert (
+            result["status"] == "failed" and result["diagnostics"][0]["code"] == "topic"
+        )
+        assert "documentation" not in result
+    schema = json.loads(local.adl_describe("schema.fragment")["documentation"]["text"])
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema).validate(YAML(typ="safe").load(ADD))
 
 
 def test_packaged_documentation_mechanical_sources_match_installed_pin():
@@ -48,3 +188,84 @@ def test_size_limit_rejects_whole_yaml_and_provides_resource(session):
     models.result(oversized, models.ExportSuccess)
     local.adl_release(handle)
     assert local.adl_export(handle)["status"] == "failed"
+
+
+@pytest.mark.parametrize(
+    "fragment,code,path",
+    [
+        ("invalid: [", "malformed", "fragment"),
+        ("\ud800", "malformed", "fragment"),
+        (
+            ADD.replace("operand_names:", "unknown_property:"),
+            "malformed",
+            "fragment.instructions[0].unknown_property",
+        ),
+        (
+            ADD.replace("const_mask: 4292934656", "const_mask: 0"),
+            "reservation",
+            "fragment.instructions[0].encoding.const_mask",
+        ),
+    ],
+)
+def test_fragment_diagnostics_preserve_input_field_paths(session, fragment, code, path):
+    local, base = session
+    validated = local.adl_validate(base, fragment)
+    assert validated["status"] == "failed"
+    assert validated["diagnostics"][0]["code"] == code
+    assert validated["diagnostics"][0]["location"] == path
+    composed = local.adl_compose(base, [{"fragment": ADD}, {"fragment": fragment}])
+    assert composed["status"] == "failed"
+    assert composed["diagnostics"][0]["code"] == code
+    assert composed["diagnostics"][0]["location"] == f"fragments[1].{path}"
+    assert local.adl_artifacts()["usage"]["artifacts"] == 1
+
+
+def test_composition_resolves_helpers_in_order_and_retains_independent_artifact(
+    session,
+):
+    local, base = session
+    first = ADD + (
+        "\noperations:\n  - name: fragment_add_64\n    attributes: []\n"
+        "    inputs: [64, 64]\n    outputs: [64]\n    semantic_base: add\n"
+    )
+    second = SELECT.replace("op orr_64 left right", "op fragment_add_64 left right")
+    fragments = [{"fragment": first}, {"fragment": second}]
+    before = local.adl_artifacts()
+    rejected = local.adl_compose(base, list(reversed(fragments)))
+    assert rejected["status"] == "failed"
+    assert any(
+        d["code"] == "reference" and d["location"].startswith("fragments[0].fragment.")
+        for d in rejected["diagnostics"]
+    )
+    assert local.adl_artifacts() == before
+
+    composed = local.adl_compose(base, fragments, include_text=True)
+    assert composed["status"] == "passed", composed
+    assert [r["instruction"] for r in composed["validation"]] == ["XUADD64", "XBSEL64"]
+    handle = composed["architecture"]["handle"]
+    text = composed["architecture"]["text"]
+    assert "fragment_add_64" in text
+    assert local.adl_load(text)["architecture"]["handle"] == handle
+    assert local.adl_compose(base, fragments)["architecture"]["handle"] == handle
+    assert local.adl_validate(base, first)["status"] == "passed"
+    assert local.adl_validate(base, second)["status"] == "failed"
+    assert local.artifact_text(base) == BASE
+
+    local.adl_release(base)
+    assert local.artifact_text(handle) == text
+    assert local.adl_artifacts()["usage"]["artifacts"] == 1
+
+
+def test_composed_text_above_artifact_limit_is_a_capacity_failure(session, monkeypatch):
+    local, base = session
+    before = local.adl_artifacts()
+    monkeypatch.setattr("utils.mcp.service.MAX_TEXT", len(BASE.encode()))
+
+    composed = local.adl_compose(base, [{"fragment": ADD}])
+    assert composed["status"] == "failed"
+    assert composed["diagnostics"][0]["code"] == "artifact_limit"
+    assert composed["diagnostics"][0]["location"] == "fragments"
+    assert models.result(
+        composed, models.ComposeSuccess, models.CapacityFailure, findings=True
+    ).is_error
+    assert local.adl_artifacts() == before

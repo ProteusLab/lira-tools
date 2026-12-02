@@ -10,11 +10,10 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, ValidationError
 
 from . import models
-from .service import BACKEND_VERSION, MAX_TEXT, AdlError, AdlSession
+from .service import BACKEND_VERSION, MAX_FRAGMENTS, MAX_TEXT, AdlError, AdlSession
 
-# A JSON string can encode one UTF-8 byte in a six-character escape.
-# Leave room for the rest of the JSON-RPC request around the YAML text.
-MAX_STDIO_LINE_BYTES = 6 * MAX_TEXT + 16 * 1024
+# Allow a fully escaped maximum-size YAML input and a batch of raw fragments.
+MAX_STDIO_LINE_BYTES = max(6, MAX_FRAGMENTS) * MAX_TEXT + 16 * 1024
 
 
 def _validation_diagnostics(error: ValidationError, arguments: dict) -> list[dict]:
@@ -119,6 +118,7 @@ def make_server(local: AdlSession) -> Any:
         instructions=(
             "Use a supplied architecture handle directly, or select a pinned base with adl_describe and adl_open. Read documentation by topic. "
             "Use adl_export to download the retained YAML and adl_release to reclaim capacity. "
+            "adl_compose validates atomically. Use adl_validate for a separate report. "
         ),
     )
 
@@ -202,6 +202,61 @@ def make_server(local: AdlSession) -> Any:
         """Get a downloadable exact YAML resource; optionally request raw text within the fixed response limit."""
         return models.result(
             local.adl_export(architecture, include_text), models.ExportSuccess
+        )
+
+    @server.tool(annotations=read, structured_output=True)
+    async def adl_validate(
+        base: models.Handle,
+        fragment: models.YamlText,
+        reservation: models.ReservationInput | None = None,
+        expected_encoding: models.ReservationInput | None = None,
+    ) -> models.ValidateResponse:
+        """Validate a native candidate without retaining it."""
+        return models.result(
+            local.adl_validate(
+                base,
+                fragment,
+                reservation.model_dump() if reservation is not None else None,
+                expected_encoding=(
+                    expected_encoding.model_dump()
+                    if expected_encoding is not None
+                    else None
+                ),
+            ),
+            models.ValidateSuccess,
+            models.ValidationFailure,
+            findings=True,
+        )
+
+    @server.tool(annotations=effect, structured_output=True)
+    async def adl_compose(
+        base: models.Handle,
+        fragments: Annotated[
+            list[models.FragmentInput],
+            Field(
+                min_length=1,
+                max_length=MAX_FRAGMENTS,
+                description="Ordered native candidates; validated atomically against the base and earlier entries.",
+            ),
+        ],
+        include_text: Annotated[
+            bool,
+            Field(
+                strict=True,
+                description="Include composed YAML within the fixed response limit; default false. Download later with adl_export.",
+            ),
+        ] = False,
+    ) -> models.ComposeResponse:
+        """Validate ordered candidates and retain an immutable architecture after all candidates pass."""
+        return models.result(
+            local.adl_compose(
+                base,
+                [item.model_dump(exclude_none=True) for item in fragments],
+                include_text,
+            ),
+            models.ComposeSuccess,
+            models.CapacityFailure,
+            findings=True,
         )
 
     # The SDK builds the top-level request model from each decorated signature.

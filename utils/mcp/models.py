@@ -16,6 +16,8 @@ from pydantic import (
 
 from utils.adl.native_adl import MAX_TEXT
 
+from .service import MAX_FRAGMENTS
+
 
 class Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -24,12 +26,20 @@ class Model(BaseModel):
 Name = Annotated[str, Field(strict=True, min_length=1)]
 
 
+NumberText = Annotated[
+    str,
+    Field(
+        strict=True,
+        pattern=r"^(?:0[xX][0-9a-fA-F]+|0[bB][01]+|0[oO][0-7]+|0|[1-9][0-9]*)$",
+    ),
+]
+Scalar = Annotated[int, Field(strict=True, ge=0)] | NumberText
 Handle = Annotated[
     str,
     Field(
         strict=True,
         min_length=1,
-        description="Opaque architecture handle returned by adl_open or adl_load in this server process.",
+        description="Opaque architecture handle returned by adl_open, adl_load or adl_compose in this server process.",
     ),
 ]
 YamlText = Annotated[
@@ -41,6 +51,32 @@ YamlText = Annotated[
         description="Native LIRA YAML text, at most 8 MiB of UTF-8; a path is not accepted.",
     ),
 ]
+
+
+class ReservationInput(Model):
+    width: Literal[32, "32"] = Field(
+        description="Encoded instruction width; only 32 is supported."
+    )
+    mask: Scalar = Field(
+        description="Nonzero 32-bit mask of fixed bits.", examples=["0xffe0fc00"]
+    )
+    value: Scalar = Field(
+        description="Fixed bit values; no bits may be set outside mask.",
+        examples=["0x00200000"],
+    )
+
+
+class FragmentInput(Model):
+    fragment: YamlText
+    expected_encoding: ReservationInput | None = None
+    reservation: ReservationInput | None = Field(
+        default=None,
+        description="Compatibility alias for expected_encoding; do not supply both.",
+    )
+    instruction: Annotated[str, Field(strict=True, min_length=1)] | None = Field(
+        default=None,
+        description="Optional assertion of the instruction name defined by this fragment.",
+    )
 
 
 class Diagnostic(Model):
@@ -94,6 +130,17 @@ class CapacityFailure(Failure):
     usage: Usage | None = None
 
 
+class ValidationFailure(Failure):
+    base_digest: str | None = None
+    fragment_digest: str | None = None
+    source_revision: str | None = None
+    reservation: ReservationInput | None = None
+    encoding: ReservationInput | None = None
+    model_validity: CheckResult | None = None
+    encoding_checks: EncodingCheck | None = None
+    execution_support: ExecutionSupport | None = None
+
+
 class Success(Envelope):
     status: Literal["passed"]
 
@@ -103,6 +150,7 @@ class Capabilities(Model):
     max_response_bytes: int
     max_artifacts: int
     max_retained_bytes: int
+    max_fragments: int
 
 
 class BaseInfo(Model):
@@ -213,6 +261,50 @@ class ReleaseSuccess(Success):
     usage: Usage
 
 
+class ExecutionSupport(Model):
+    supported: bool = Field(
+        description="Static check of semantics and reachable helpers; runtime operand validity is checked during execution."
+    )
+    diagnostics: list[Diagnostic]
+
+
+class CheckResult(Model):
+    status: Literal["passed", "failed", "not_checked", "inconclusive"]
+    diagnostics: list[Diagnostic]
+
+
+class EncodingCheck(CheckResult):
+    samples: int
+    accepted_samples: int
+
+
+class FragmentValidation(Model):
+    instruction: str
+    encoding: ReservationInput
+    model_validity: CheckResult
+    encoding_checks: EncodingCheck
+    execution_support: ExecutionSupport
+
+
+class ComposeSuccess(LoadSuccess):
+    validation: Annotated[
+        list[FragmentValidation], Field(min_length=1, max_length=MAX_FRAGMENTS)
+    ]
+
+
+class ValidateSuccess(Success):
+    base_digest: str
+    fragment_digest: str
+    reservation: ReservationInput = Field(
+        description="Compatibility alias for encoding."
+    )
+    encoding: ReservationInput
+    source_revision: str
+    model_validity: CheckResult
+    encoding_checks: EncodingCheck
+    execution_support: ExecutionSupport
+
+
 T = TypeVar("T", bound=Success)
 F = TypeVar("F", bound=Failure)
 
@@ -229,6 +321,10 @@ LoadResponse = Annotated[CallToolResult, Outcome[LoadSuccess, CapacityFailure]]
 ExportResponse = Annotated[CallToolResult, Outcome[ExportSuccess, Failure]]
 ArtifactsResponse = Annotated[CallToolResult, Outcome[ArtifactsSuccess, Failure]]
 ReleaseResponse = Annotated[CallToolResult, Outcome[ReleaseSuccess, Failure]]
+ValidateResponse = Annotated[
+    CallToolResult, Outcome[ValidateSuccess, ValidationFailure]
+]
+ComposeResponse = Annotated[CallToolResult, Outcome[ComposeSuccess, CapacityFailure]]
 
 
 def result(

@@ -69,12 +69,14 @@
     "max_text_bytes": 8388608,
     "max_response_bytes": 262144,
     "max_artifacts": 8,
-    "max_retained_bytes": 67108864
+    "max_retained_bytes": 67108864,
+    "max_fragments": 8
   },
   "guidance": {
-    "workflow": "Use adl_describe to choose a pinned base and adl_open to retain it. Read individual documentation topics as needed.",
+    "workflow": "Use adl_describe to choose a pinned base and adl_open to retain it. Read individual documentation topics as needed. Submit an instruction fragment with adl_compose. Use adl_validate for a separate report.",
     "output": "Use adl_export for a downloadable YAML resource, or include_text=true to request raw text within the response limit.",
-    "session": "Handles belong to this process. Identical text reuses a handle; adl_artifacts/adl_release manage capacity. Custom encodings are experimental relative to the base, not official Arm allocations."
+    "session": "Handles belong to this process. Identical text reuses a handle; adl_artifacts/adl_release manage capacity. Custom encodings are experimental relative to the base, not official Arm allocations.",
+    "fragment": "One instruction per fragment; instructions, snippets and operations only. Retrieve schema.fragment and example.XUADD64. Encoding is derived; expected_encoding is an optional assertion. Legacy reservation is accepted."
   },
   "examples": {
     "XUADD64": "example.XUADD64",
