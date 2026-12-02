@@ -114,13 +114,13 @@
     ]
   },
   "guidance": {
-    "workflow": "Read adl_query(view=\"summary\") for the supplied handle. Use adl_describe to choose a pinned base and adl_open to retain it. Read individual documentation topics as needed. Submit an instruction fragment with adl_compose. Use adl_validate for a separate report. Use adl_prepare_encoding to generate the native fields and fill in the semantic body.",
-    "output": "Composition omits text and execution returns changes by default. Use adl_export for a downloadable YAML resource, or include_text=true for deliberate raw text within the fixed response limit. Oversized responses report their size and a retrieval path.",
-    "session": "Handles belong to this process. Identical text reuses a handle; adl_artifacts/adl_release manage capacity. Custom encodings are experimental relative to the base, not official Arm allocations.",
+    "workflow": "Use a supplied base handle directly, or discover and open a pinned base. Query view=summary for the selected architecture. Read individual documentation topics as needed. Prepare ordered fields with adl_prepare_encoding, fill in semantics, compose, then compare expected state with adl_check_cases. Separate validation is optional.",
     "fragment": "One instruction per fragment; instructions, snippets and operations only. Retrieve schema.fragment and example.XUADD64. Encoding is derived; expected_encoding is an optional assertion. Legacy reservation is accepted.",
+    "retrieval": "Use adl_describe(topic='index') to navigate topics. adl_query accepts exact refs, selected fields including documentation, and expand_dependencies. Query, dependencies and explain_call accept max_bytes and opaque cursor continuation; each keeps complete items and offers exact JSON result resources. adl_inspect includes documented operand interpretations; null means unavailable.",
+    "output": "Composition omits text and execution returns changes by default. Use adl_export for a downloadable YAML resource, or include_text=true for deliberate raw text within the fixed response limit. Oversized responses report their size and a retrieval path.",
     "execution": "Words execute in supplied order in a fresh machine. PC writes change state, not the next word. Only completed steps appear after failure. Execution support is independent of model validity; encoding sampling is evidence, not a proof.",
-    "state": "initial_state uses {registers: {X: {x0: '0x1'}}, pc: '0x0'}. Omitted values start at zero. Discover register names using adl_inspect.",
-    "retrieval": "Use adl_describe(topic='index') to navigate topics. adl_query accepts exact refs, selected fields including documentation, and expand_dependencies. Query, dependencies and explain_call accept max_bytes and opaque cursor continuation; each keeps complete items and offers exact JSON result resources. adl_inspect includes documented operand interpretations; null means unavailable."
+    "state": "initial_state and expected_trace[].changes use {registers: {X: {x0: '0x1'}}, pc: '0x0'}. Omitted initial values start at zero. Each step lists the new values of exactly the registers and pc that changed. Discover register names using query or inspect.",
+    "session": "Handles belong to this process. Identical text reuses a handle; adl_artifacts/adl_release manage capacity. Custom encodings are experimental relative to the base, not official Arm allocations."
   },
   "examples": {
     "XUADD64": "example.XUADD64",

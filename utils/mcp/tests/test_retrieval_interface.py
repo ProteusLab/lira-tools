@@ -508,6 +508,7 @@ async def test_mcp_new_schemas_paging_resources_and_framework_errors():
     ):
         await client.initialize()
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        assert {"adl_prepare_encoding", "adl_check_cases"} <= tools.keys()
         for name in ("adl_query", "adl_dependencies", "adl_explain_call"):
             assert {"max_bytes", "cursor"} <= tools[name].input_schema[
                 "properties"

@@ -47,6 +47,25 @@ using steps 1 and 2.
    Each fragment defines one instruction. Composition validates all entries
    against the base and previous entries before retaining anything; a separate
    `adl_validate` call is optional. Encode and execute using the new handle.
+7. Call `adl_check_cases(architecture=handle, cases=[...])` on the composed
+   handle. Each case has a unique `id`, an `initial_state`, named instruction
+   `steps` with raw operands, and one `expected_trace` entry per step.
+   Each expectation pairs the instruction name with `changes` containing the
+   exact differences from the preceding state. For example,
+   `{"instruction":"XUADD64","changes":{"pc":4,"registers":{"X":{"x0":5}}}}`
+   expects only PC and `x0` to change. List changed registers by name and
+   their new values. Use `{}` when nothing changes. The same fields are valid
+   in `initial_state`, where omitted values start at zero.
+   Include each changed register alias shown by `adl_execute` in the expected changes.
+   A passing case returns `trace_state` for every step with
+   the encoded word, decoded operands, and observed changes.
+
+   Each case starts fresh. Up to 64 steps total can be compared in one request.
+   A mismatch includes the zero-based step, encoded word, decoded operands,
+   field, expected value and observed value. Unsupported effects and invalid
+   inputs carry diagnostics. Execution diagnostics identify the case step and
+   its encoded word. Each case report counts the steps that executed, including
+   a step that produced a mismatch. The response identifies the checked digest.
 
 ## Documentation boundary
 

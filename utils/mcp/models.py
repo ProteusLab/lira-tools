@@ -153,6 +153,27 @@ class MachineState(TypedDict, total=False):
     registers: dict[str, dict[str, Scalar]]
 
 
+class CaseStep(Model):
+    instruction: Name
+    operands: dict[str, Scalar]
+
+
+class ExpectedStep(Model):
+    instruction: Name
+    changes: MachineState = Field(
+        description="Exact differences from the preceding state. Supply new values for each changed register and pc. Use {} when nothing changes."
+    )
+
+
+class CaseInput(Model):
+    id: Name
+    steps: Annotated[list[CaseStep], Field(min_length=1, max_length=64)]
+    initial_state: MachineState = Field(
+        description="Starting values for pc and named registers. Omitted values start at zero."
+    )
+    expected_trace: Annotated[list[ExpectedStep], Field(min_length=1, max_length=64)]
+
+
 class Diagnostic(Model):
     code: str
     location: str = Field(
@@ -668,6 +689,36 @@ class PrepareSuccess(Success):
     encoding: ReservationInput
 
 
+class Mismatch(DecodedWord):
+    field: str
+    observed: str
+    expected: str
+
+
+class CaseReport(Model):
+    id: str
+    status: Literal["passed", "failed", "unsupported"]
+    completed_steps: int = Field(
+        description="Number of executed steps, including the step with a state mismatch."
+    )
+    trace_state: list[ChangedTraceStep] | None = Field(
+        default=None,
+        description="Decoded instructions and observed per-step changes for a passing case.",
+    )
+    mismatch: Mismatch | None = None
+    diagnostics: list[Diagnostic] | None = None
+
+
+class CasesSuccess(Success):
+    cases: list[CaseReport]
+    candidate_digest: str
+
+
+class CasesFailure(Failure):
+    cases: list[CaseReport] | None = None
+    candidate_digest: str | None = None
+
+
 class EncodeSuccess(Success):
     word: Hex
 
@@ -705,6 +756,7 @@ ReleaseResponse = Annotated[CallToolResult, Outcome[ReleaseSuccess, Failure]]
 InspectResponse = Annotated[CallToolResult, Outcome[InspectSuccess, Failure]]
 QueryResponse = Annotated[CallToolResult, Outcome[QuerySuccess, Failure]]
 PrepareResponse = Annotated[CallToolResult, Outcome[PrepareSuccess, Failure]]
+CasesResponse = Annotated[CallToolResult, Outcome[CasesSuccess, CasesFailure]]
 DependenciesResponse = Annotated[CallToolResult, Outcome[DependenciesSuccess, Failure]]
 ExplainCallResponse = Annotated[CallToolResult, Outcome[ExplainCallSuccess, Failure]]
 EvaluateResponse = Annotated[CallToolResult, Outcome[EvaluateSuccess, Failure]]

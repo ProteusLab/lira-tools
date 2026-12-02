@@ -420,6 +420,42 @@ def test_execution_failure_preserves_only_completed_steps(
     ]["supported"]
 
 
+def test_case_execution_failure_identifies_the_step(architecture):
+    session, _, handle, word = architecture
+    bad = _with_extra_semantics(session, handle, "\n1 64 bad = env unavailable;\n")
+    first = {
+        "id": "unavailable-effect",
+        "initial_state": {},
+        "steps": [
+            {
+                "instruction": "XBSEL64",
+                "operands": {"Ra": 0, "Rm": 0, "Rn": 0, "Rd": 0},
+            },
+            {"instruction": "XUADD64", "operands": {"Rm": 0, "Rn": 0, "Rd": 0}},
+        ],
+        "expected_trace": [
+            {"instruction": "XBSEL64", "changes": {"pc": 4}},
+            {"instruction": "XUADD64", "changes": {"pc": 8}},
+        ],
+    }
+    second = {
+        **first,
+        "id": "independent",
+        "steps": first["steps"][:1],
+        "expected_trace": first["expected_trace"][:1],
+    }
+    checked = session.adl_check_cases(bad, [first, second])
+    assert checked["status"] == "unsupported", checked
+    failure, success = checked["cases"]
+    assert failure["completed_steps"] == 1
+    diagnostic = failure["diagnostics"][0]
+    assert diagnostic["code"] == "unsupported_effect"
+    assert diagnostic["location"] == "steps[1]"
+    assert word in diagnostic["message"]
+    assert "unavailable" in diagnostic["message"]
+    assert success["status"] == "passed"
+
+
 def test_changes_omit_unchanged_registers_and_pc(architecture):
     session, _, handle, word = architecture
     branch = _with_extra_semantics(
@@ -434,6 +470,23 @@ def test_changes_omit_unchanged_registers_and_pc(architecture):
     assert result["status"] == "passed"
     assert result["final_state"] == {"registers": {}}
     assert [entry["changes"] for entry in result["trace_state"]] == [{"registers": {}}]
+    step = {"instruction": "XUADD64", "operands": {"Rm": 0, "Rn": 0, "Rd": 0}}
+    expectations = [
+        ({}, "passed"),
+        ({"registers": {}}, "passed"),
+        ({"pc": 256}, "failed"),
+    ]
+    for changes, status in expectations:
+        case = {
+            "id": "branch-to-self",
+            "steps": [step],
+            "initial_state": {"pc": 256},
+            "expected_trace": [{"instruction": "XUADD64", "changes": changes}],
+        }
+        checked = session.adl_check_cases(branch, [case])
+        assert checked["status"] == status, checked
+        if status == "passed":
+            assert checked["cases"][0]["trace_state"] == result["trace_state"]
 
 
 def test_changes_include_each_modified_register_file(architecture):

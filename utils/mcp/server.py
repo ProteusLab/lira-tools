@@ -133,15 +133,22 @@ def make_server(local: AdlSession) -> Any:
         "lira-adl",
         version=BACKEND_VERSION,
         instructions=(
-            "Use a supplied architecture handle directly, or select a pinned base with adl_describe and adl_open. Read documentation by topic. "
-            "Use adl_export to download the retained YAML and adl_release to reclaim capacity. "
-            "adl_compose validates atomically. Use adl_validate for a separate report. "
-            "adl_inspect lists registers and operands. adl_decode does not execute. adl_execute consumes words in supplied order. "
-            "Find definitions with adl_query, trace helper relationships with adl_dependencies and inspect direct calls with adl_explain_call. "
-            "Use adl_evaluate for state-free helpers. "
-            "Query, dependencies and explain_call accept max_bytes and cursor. Resume with architecture, cursor and optional max_bytes only. "
-            'Read adl_query(view="summary") for the selected architecture. '
-            "Use adl_prepare_encoding to generate a fragment with an empty semantic body. "
+            "Use the supplied workspace handle directly. Without a handle, discover a base with adl_describe and open it by digest. "
+            "Read adl_query(view='summary') for the bound architecture. Prepare ordered operand fields with adl_prepare_encoding. "
+            "Read the relevant grammar, effects and operation topics on demand; "
+            "retrieve operations.<primitive_id> for individual details. Use adl_query with exact refs, selected fields "
+            "such as operands, encoding, registers or execution. Use expand_dependencies for referenced helpers. "
+            "adl_compose validates atomically; separate validation is optional. Encoding is derived from each fragment; "
+            "expected_encoding is an optional assertion. Model validity, encoding checks "
+            "and execution support are independent. Composition omits text and execution uses trace_mode=changes by default. "
+            "adl_export returns a downloadable resource; include_text=true deliberately requests bounded raw YAML. "
+            "Use adl_dependencies for closures/callers, adl_explain_call for argument provenance, adl_evaluate for pure helpers. "
+            "Use adl_describe(topic='index') for documentation navigation and query fields=['documentation'] for entity explanations. "
+            "Query, dependencies and explain_call accept max_bytes and cursor; resume with architecture/cursor and optional max_bytes only. "
+            "Handles belong to this process. Release discarded candidates to reclaim capacity. "
+            "Use adl_check_cases for expected state comparisons after composition. "
+            "adl_decode does not execute. adl_execute consumes words in supplied order; PC writes do not select the next word. "
+            "Validation findings have isError=false; invocation and response-size failures have isError=true."
         ),
     )
 
@@ -469,6 +476,21 @@ def make_server(local: AdlSession) -> Any:
             ),
             models.ComposeSuccess,
             models.CapacityFailure,
+            findings=True,
+        )
+
+    @server.tool(annotations=read, structured_output=True)
+    async def adl_check_cases(
+        architecture: models.Handle,
+        cases: Annotated[list[models.CaseInput], Field(min_length=1, max_length=64)],
+    ) -> models.CasesResponse:
+        """Check up to 64 steps across independent cases. Supply expected_trace[].changes for exact per-step changes. Return a decoded trace on success or the first mismatch per case."""
+        return models.result(
+            local.adl_check_cases(
+                architecture, [case.model_dump(exclude_unset=True) for case in cases]
+            ),
+            models.CasesSuccess,
+            models.CasesFailure,
             findings=True,
         )
 

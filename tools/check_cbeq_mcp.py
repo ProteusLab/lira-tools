@@ -62,7 +62,7 @@ async def run(trace_path: Path, export_path: Path) -> None:
             async with ClientSession(read, write) as client:
                 await recorded("initialize", {}, client.initialize)
                 discovered = await recorded("tools/list", {}, client.list_tools)
-                assert {"adl_prepare_encoding", "adl_query"} <= {
+                assert {"adl_prepare_encoding", "adl_check_cases", "adl_query"} <= {
                     tool.name for tool in discovered.tools
                 }
 
@@ -243,9 +243,11 @@ async def run(trace_path: Path, export_path: Path) -> None:
                     words=[encoded["word"]],
                 )
                 assert decoded["decoded"][0]["instruction"] == "CBEQ_64_regs"
-                for x1, expected in [
-                    ("0x2a", "0x1010"),
-                    ("0x2b", "0x1004"),
+                cases = []
+                expected_reports = []
+                for case_id, x1, expected in [
+                    ("taken", "0x2a", "0x1010"),
+                    ("fallthrough", "0x2b", "0x1004"),
                 ]:
                     initial = {
                         "registers": {
@@ -264,6 +266,37 @@ async def run(trace_path: Path, export_path: Path) -> None:
                         "registers": {},
                         "pc": expected,
                     }
+                    expected_reports.append(
+                        {
+                            "id": case_id,
+                            "status": "passed",
+                            "completed_steps": 1,
+                            "trace_state": executed["trace_state"],
+                        }
+                    )
+                    cases.append(
+                        {
+                            "id": case_id,
+                            "initial_state": initial,
+                            "steps": [
+                                {
+                                    "instruction": "CBEQ_64_regs",
+                                    "operands": {"Rt": 0, "Rm": 1, "imm9": 4},
+                                }
+                            ],
+                            "expected_trace": [
+                                {
+                                    "instruction": "CBEQ_64_regs",
+                                    "changes": {"pc": expected},
+                                }
+                            ],
+                        }
+                    )
+                checked = await call(
+                    "adl_check_cases", architecture=architecture, cases=cases
+                )
+                assert checked["candidate_digest"] == identity["digest"]
+                assert checked["cases"] == expected_reports
                 evaluated = await call(
                     "adl_evaluate",
                     architecture=architecture,

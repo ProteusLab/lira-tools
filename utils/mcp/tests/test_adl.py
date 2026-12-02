@@ -9,6 +9,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator
+
 from interpreter import Machine
 from utils.mcp import AdlSession
 
@@ -317,6 +319,7 @@ async def test_stdio_mcp_matches_native_and_domain_failure_is_not_tool_error():
         await client.initialize()
         listed = {tool.name: tool for tool in (await client.list_tools()).tools}
         assert set(listed) == {
+            "adl_check_cases",
             "adl_prepare_encoding",
             "adl_describe",
             "adl_open",
@@ -347,6 +350,7 @@ async def test_stdio_mcp_matches_native_and_domain_failure_is_not_tool_error():
         assert not loaded.is_error and loaded.structured_content["status"] == "passed"
         base = loaded.structured_content["architecture"]["handle"]
         assert listed["adl_prepare_encoding"].annotations.read_only_hint
+        assert listed["adl_check_cases"].annotations.read_only_hint
         fixed_bits = {"width": 32, "mask": 0xFFFFFFFF, "value": 1}
         prepare_args = {
             "base": base,
@@ -383,6 +387,53 @@ async def test_stdio_mcp_matches_native_and_domain_failure_is_not_tool_error():
         )
         assert not fixed_word.is_error
         assert fixed_word.structured_content["word"] == "0x00000001"
+        case = {
+            "id": "pc",
+            "initial_state": {"pc": 4},
+            "steps": [{"instruction": "FIXED", "operands": {}}],
+            "expected_trace": [{"instruction": "FIXED", "changes": {"pc": 12}}],
+        }
+        checked = await client.call_tool(
+            "adl_check_cases", {"architecture": fixed_handle, "cases": [case]}
+        )
+        assert not checked.is_error
+        mismatch = checked.structured_content["cases"][0]["mismatch"]
+        assert (mismatch["field"], mismatch["observed"], mismatch["expected"]) == (
+            "pc",
+            "0x8",
+            "0xc",
+        )
+        case_schema = Draft202012Validator(listed["adl_check_cases"].input_schema)
+        for fields, valid in [
+            ({"changes": {"pc": 8}}, True),
+            ({"state": {"pc": 8}}, False),
+            ({"changes": {"PC": 8}}, False),
+            ({"changes": {"X": {"x0": 1}}}, False),
+            ({"changes": {"registers": {"X": [1]}}}, False),
+            ({"state": {"pc": 8}, "changes": {"pc": 8}}, False),
+            ({}, False),
+        ]:
+            case["expected_trace"] = [{"instruction": "FIXED", **fields}]
+            args = {"architecture": fixed_handle, "cases": [case]}
+            assert case_schema.is_valid(args) == valid
+            result = await client.call_tool("adl_check_cases", args)
+            if valid:
+                assert (
+                    not result.is_error
+                    and result.structured_content["status"] == "passed"
+                )
+                row = result.structured_content["cases"][0]
+                assert row["trace_state"] == [
+                    {
+                        "step": 0,
+                        "word": "0x00000001",
+                        "instruction": "FIXED",
+                        "operands": {},
+                        "changes": {"registers": {}, "pc": "0x8"},
+                    }
+                ]
+            else:
+                assert result.is_error
         rejected = await client.call_tool(
             "adl_validate",
             {

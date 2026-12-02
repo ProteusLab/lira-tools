@@ -417,13 +417,13 @@ class AdlSession:
                 ],
             },
             guidance={
-                "workflow": 'Read adl_query(view="summary") for the supplied handle. Use adl_describe to choose a pinned base and adl_open to retain it. Read individual documentation topics as needed. Submit an instruction fragment with adl_compose. Use adl_validate for a separate report. Use adl_prepare_encoding to generate the native fields and fill in the semantic body.',
-                "output": "Composition omits text and execution returns changes by default. Use adl_export for a downloadable YAML resource, or include_text=true for deliberate raw text within the fixed response limit. Oversized responses report their size and a retrieval path.",
-                "session": "Handles belong to this process. Identical text reuses a handle; adl_artifacts/adl_release manage capacity. Custom encodings are experimental relative to the base, not official Arm allocations.",
+                "workflow": "Use a supplied base handle directly, or discover and open a pinned base. Query view=summary for the selected architecture. Read individual documentation topics as needed. Prepare ordered fields with adl_prepare_encoding, fill in semantics, compose, then compare expected state with adl_check_cases. Separate validation is optional.",
                 "fragment": "One instruction per fragment; instructions, snippets and operations only. Retrieve schema.fragment and example.XUADD64. Encoding is derived; expected_encoding is an optional assertion. Legacy reservation is accepted.",
-                "execution": "Words execute in supplied order in a fresh machine. PC writes change state, not the next word. Only completed steps appear after failure. Execution support is independent of model validity; encoding sampling is evidence, not a proof.",
-                "state": "initial_state uses {registers: {X: {x0: '0x1'}}, pc: '0x0'}. Omitted values start at zero. Discover register names using adl_inspect.",
                 "retrieval": "Use adl_describe(topic='index') to navigate topics. adl_query accepts exact refs, selected fields including documentation, and expand_dependencies. Query, dependencies and explain_call accept max_bytes and opaque cursor continuation; each keeps complete items and offers exact JSON result resources. adl_inspect includes documented operand interpretations; null means unavailable.",
+                "output": "Composition omits text and execution returns changes by default. Use adl_export for a downloadable YAML resource, or include_text=true for deliberate raw text within the fixed response limit. Oversized responses report their size and a retrieval path.",
+                "execution": "Words execute in supplied order in a fresh machine. PC writes change state, not the next word. Only completed steps appear after failure. Execution support is independent of model validity; encoding sampling is evidence, not a proof.",
+                "state": "initial_state and expected_trace[].changes use {registers: {X: {x0: '0x1'}}, pc: '0x0'}. Omitted initial values start at zero. Each step lists the new values of exactly the registers and pc that changed. Discover register names using query or inspect.",
+                "session": "Handles belong to this process. Identical text reuses a handle; adl_artifacts/adl_release manage capacity. Custom encodings are experimental relative to the base, not official Arm allocations.",
             },
             examples={"XUADD64": "example.XUADD64", "XBSEL64": "example.XBSEL64"},
         )
@@ -1535,6 +1535,203 @@ class AdlSession:
             ) from exc
         return entry, (branch[-1] if branch else pc + 4) % (1 << 64)
 
+    def _run_case_step(self, architecture, machine, index, step, expectation, pc):
+        step_path = f"steps[{index}]"
+        expected_path = f"expected_trace[{index}]"
+        if not isinstance(step, dict) or set(step) != {"instruction", "operands"}:
+            raise AdlError("argument", step_path, "supply instruction and operands")
+        if not isinstance(expectation, dict) or set(expectation) != {
+            "instruction",
+            "changes",
+        }:
+            raise AdlError("argument", expected_path, "supply instruction and changes")
+        instruction = step["instruction"]
+        if not isinstance(instruction, str) or not instruction:
+            raise AdlError(
+                "argument", f"{step_path}.instruction", "supply an instruction name"
+            )
+        if instruction != expectation["instruction"]:
+            raise AdlError(
+                "argument",
+                f"{expected_path}.instruction",
+                f"must match the requested instruction {instruction}",
+            )
+        wanted = self._parse_state(
+            machine.arch,
+            expectation["changes"],
+            f"{expected_path}.changes",
+            allow_scalable=True,
+        )
+        encoded = self.adl_encode(architecture, instruction, step["operands"])
+        if encoded["status"] != "passed":
+            diag = encoded["diagnostics"][0]
+            raise AdlError(
+                diag["code"],
+                f"{step_path}.{diag['location']}",
+                diag["message"],
+                unsupported=encoded["status"] == "unsupported",
+            )
+        word = encoded["word"]
+        try:
+            decoded, pc = self._step(machine, index, int(word, 16), pc)
+        except AdlError as exc:
+            raise AdlError(
+                exc.code,
+                step_path,
+                f"{instruction} ({word}): {exc}",
+                unsupported=exc.unsupported,
+            ) from exc
+        return decoded, pc, wanted
+
+    def _check_case(self, architecture, arch, case):
+        machine = Machine(arch, max_statements=100000)
+        trace_state = []
+        try:
+            pc = self._load_state(machine, case["initial_state"])
+            previous = self._state(machine, pc)
+            for index, (step, expectation) in enumerate(
+                zip(case["steps"], case["expected_trace"], strict=True)
+            ):
+                decoded, pc, wanted = self._run_case_step(
+                    architecture, machine, index, step, expectation, pc
+                )
+                current = self._state(machine, pc)
+                changes = self._state_changes(arch, previous, current)
+                trace_state.append({**decoded, "changes": changes})
+                previous = current
+                difference = self._case_difference(
+                    arch, step, decoded, wanted, changes, current
+                )
+                if difference:
+                    field, want, got = difference
+                    return dict(
+                        id=case["id"],
+                        status="failed",
+                        completed_steps=len(trace_state),
+                        mismatch={
+                            **decoded,
+                            "field": field,
+                            "expected": want,
+                            "observed": got,
+                        },
+                    )
+        except AdlError as exc:
+            return dict(
+                id=case["id"],
+                status="unsupported" if exc.unsupported else "failed",
+                completed_steps=len(trace_state),
+                diagnostics=[issue(exc.code, exc.location, str(exc))],
+            )
+        return dict(
+            id=case["id"],
+            status="passed",
+            completed_steps=len(trace_state),
+            trace_state=trace_state,
+        )
+
+    def _case_difference(self, arch, step, decoded, wanted, changes, state):
+        instruction = step["instruction"]
+        if instruction != decoded["instruction"]:
+            return "instruction", instruction, decoded["instruction"]
+        for name, value in step["operands"].items():
+            want = hex(_number(value, name))
+            got = decoded["operands"][name]
+            if want != got:
+                return f"operands.{name}", want, got
+        return self._change_difference(arch, wanted, changes, state)
+
+    @staticmethod
+    def _change_difference(arch, wanted, changes, state):
+        """Compare every named change, including distinct views of aliased storage."""
+
+        def compare(field, want, changed, current):
+            if want is None:
+                return None if changed is None else (field, "unchanged", changed)
+            if hex(want) != current:
+                return field, hex(want), current
+            if changed is None:
+                return field, hex(want), "unchanged"
+            return None
+
+        for rf in arch.register_files:
+            expected = wanted["registers"].get(rf.name, {})
+            observed = changes["registers"].get(rf.name, {})
+            if not (expected or observed):
+                continue
+            for reg, current in zip(rf.regs, state["registers"][rf.name]):
+                difference = compare(
+                    f"registers.{rf.name}.{reg.name}",
+                    expected.get(reg.name),
+                    observed.get(reg.name),
+                    current,
+                )
+                if difference:
+                    return difference
+        return compare("pc", wanted.get("pc"), changes.get("pc"), state["pc"])
+
+    def adl_check_cases(
+        self, architecture: str, cases: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        """Compare named instruction sequences with frozen per-step expectations."""
+        ids = set()
+        total = 0
+        try:
+            artifact = self._get(architecture)
+            if not isinstance(cases, list) or not 1 <= len(cases) <= MAX_STEPS:
+                raise AdlError("argument", "cases", f"expected 1..{MAX_STEPS} cases")
+            for i, case in enumerate(cases):
+                path = f"cases[{i}]"
+                if not isinstance(case, dict) or set(case) != {
+                    "id",
+                    "initial_state",
+                    "steps",
+                    "expected_trace",
+                }:
+                    raise AdlError(
+                        "argument",
+                        path,
+                        "supply id, initial_state, steps and expected_trace",
+                    )
+                name, steps = case["id"], case["steps"]
+                if not isinstance(name, str) or not name or name in ids:
+                    raise AdlError("argument", f"{path}.id", "supply a unique case ID")
+                if not isinstance(steps, list) or not steps:
+                    raise AdlError(
+                        "argument", f"{path}.steps", "supply a nonempty list of steps"
+                    )
+                expected = case["expected_trace"]
+                if not isinstance(expected, list) or len(steps) != len(expected):
+                    raise AdlError(
+                        "argument",
+                        f"{path}.expected_trace",
+                        "supply one expectation per step",
+                    )
+                total += len(steps)
+                if total > MAX_STEPS:
+                    raise AdlError(
+                        "argument",
+                        f"{path}.steps",
+                        f"the request exceeds {MAX_STEPS} total steps",
+                    )
+                ids.add(name)
+        except AdlError as exc:
+            return self._error(exc)
+        rows = [self._check_case(architecture, artifact.arch, case) for case in cases]
+        diagnostics = [
+            issue("case", f"cases[{i}]", f"{row['id']}: {row['status']}")
+            for i, row in enumerate(rows)
+            if row["status"] != "passed"
+        ]
+        statuses = {row["status"] for row in rows}
+        status = (
+            "failed"
+            if "failed" in statuses
+            else "unsupported" if "unsupported" in statuses else "passed"
+        )
+        return self._reply(
+            status, diagnostics, cases=rows, candidate_digest=artifact.digest
+        )
+
     @staticmethod
     def _state_changes(
         arch: Arch, before: dict[str, Any], after: dict[str, Any]
@@ -1556,9 +1753,10 @@ class AdlSession:
             changes["pc"] = after["pc"]
         return changes
 
-    def _load_state(
-        self, machine: Machine, state: Any, *, path: str = "initial_state", pc: int = 0
-    ) -> int:
+    @staticmethod
+    def _parse_state(
+        arch: Arch, state: Any, path: str, *, allow_scalable: bool = False
+    ) -> dict[str, Any]:
         if not isinstance(state, dict):
             raise AdlError("state", path, "state must be an object")
         if "memory" in state:
@@ -1578,8 +1776,8 @@ class AdlSession:
         registers = state.get("registers", {})
         if not isinstance(registers, dict):
             raise AdlError("state", f"{path}.registers", "registers must be an object")
-        rfmap = {rf.name: rf for rf in machine.arch.register_files}
-        assignments: list[tuple[int, str, int, int, str]] = []
+        parsed = {"registers": {}}
+        rfmap = {rf.name: rf for rf in arch.register_files}
         for name, values in registers.items():
             location = f"{path}.registers.{name}"
             if name not in rfmap:
@@ -1589,7 +1787,7 @@ class AdlSession:
                     f"unknown register file {name}; use adl_query with kind=register_file",
                 )
             rf = rfmap[name]
-            if rf.reg_size.lanes_mult is not None:
+            if rf.reg_size.lanes_mult is not None and not allow_scalable:
                 raise AdlError(
                     "unsupported_effect",
                     location,
@@ -1598,7 +1796,8 @@ class AdlSession:
                 )
             if not isinstance(values, dict):
                 raise AdlError("state", location, "supply register values by name")
-            regnames = [reg.name for reg in rf.regs]
+            regnames = {reg.name for reg in rf.regs}
+            parsed["registers"][name] = {}
             for regname, raw in values.items():
                 if regname not in regnames:
                     raise AdlError(
@@ -1606,11 +1805,23 @@ class AdlSession:
                         f"{location}.{regname}",
                         f"unknown register {regname}; use adl_query with fields=['registers']",
                     )
-                width = rf.reg_size.lanes_base
-                register_path = f"{location}.{regname}"
-                value = _value(raw, register_path, width)
+                value = _value(raw, f"{location}.{regname}", rf.reg_size.lanes_base)
+                parsed["registers"][name][regname] = value
+        if "pc" in state:
+            parsed["pc"] = _value(state["pc"], f"{path}.pc", 64)
+        return parsed
+
+    def _load_state(self, machine: Machine, state: Any) -> int:
+        values = self._parse_state(machine.arch, state, "initial_state")
+        files = {rf.name: rf for rf in machine.arch.register_files}
+        assignments: list[tuple[int, str, int, int, str]] = []
+        for name, registers in values["registers"].items():
+            rf = files[name]
+            indices = {reg.name: i for i, reg in enumerate(rf.regs)}
+            for regname, value in registers.items():
+                path = f"initial_state.registers.{name}.{regname}"
                 assignments.append(
-                    (width, name, regnames.index(regname), value, register_path)
+                    (rf.reg_size.lanes_base, name, indices[regname], value, path)
                 )
         # A low-bit view write clears the owner's high bits. Seed narrower views
         # first and then verify that every explicit value agrees with the result.
@@ -1622,7 +1833,7 @@ class AdlSession:
                 raise AdlError(
                     "state", register_path, "register value conflicts with an alias"
                 )
-        return _value(state.get("pc", pc), f"{path}.pc", 64)
+        return values.get("pc", 0)
 
     @staticmethod
     def _state(machine: Machine, pc: int) -> dict[str, Any]:

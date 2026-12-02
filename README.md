@@ -116,6 +116,7 @@ success/failure output schemas; the server validates its responses.
 | `adl_evaluate` | `architecture`, `target`, positional `inputs`, optional `enc_base` | scalar helper inputs/outputs, signature, statement count |
 | `adl_validate` | `base`, `fragment`, optional `expected_encoding` (legacy `reservation`) | digests, derived encoding, independent model/encoding/execution checks |
 | `adl_prepare_encoding` | `base`, `instruction`, `fixed_bits`, ordered `operands`, optional `peers` | editable native fragment with encoding helpers and an empty semantic body |
+| `adl_check_cases` | `architecture`, `cases` with per-step `changes` | candidate digest, verdict, observed change trace for passing cases using `changes`, first mismatch on failure |
 | `adl_compose` | `base`, ordered `fragments`, optional `include_text` | `architecture: {handle, digest, text?}`, `usage`, ordered `validation` reports |
 | `adl_encode` | `architecture`, `instruction`, `operands` | hexadecimal `word` |
 | `adl_decode` | `architecture`, `words` | decoded instruction names, raw operands, words |
@@ -132,9 +133,11 @@ defaults to 100 instructions; use `next_offset` to request the next page.
 The maximum page size is 200. Static execution support reports unavailable
 constructs and helpers; runtime operand validity is checked separately.
 
-`initial_state` accepts a `pc` and named registers, for example
-`{"registers":{"X":{"x0":"0x1","sp":"0x1000"}},"pc":"0x0"}`.
-Omitted values start at zero. Discover register names with `adl_inspect`.
+`initial_state` and `expected_trace[].changes` use the same named fields,
+for example `{"registers":{"X":{"x0":"0x1","sp":"0x1000"}},"pc":"0x0"}`.
+Omitted initial values start at zero. Each step supplies the new values of
+exactly the registers and `pc` that changed. An empty `{}` describes a step
+with no changes. Discover register names with `adl_inspect`.
 Words and state inputs accept unsigned integers or hexadecimal strings;
 word/state outputs use hexadecimal strings.
 
