@@ -527,7 +527,20 @@ class PagedSuccess(Success):
     omissions: list[Omission] | None = None
 
 
+class ArchitectureSummary(Model):
+    name: str
+    instructions: int
+    operations: int
+    snippets: int
+    register_files: dict[str, int] = Field(
+        description="Register file names mapped to the number of registers in each file."
+    )
+
+
 class QuerySuccess(PagedSuccess):
+    summary: ArchitectureSummary | None = Field(
+        default=None, description='Architecture counts returned by view="summary".'
+    )
     items: list[DefinitionInfo]
 
 

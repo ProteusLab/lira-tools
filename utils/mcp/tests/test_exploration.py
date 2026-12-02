@@ -136,6 +136,20 @@ def ref(kind, name):
     return {"kind": kind, "name": name}
 
 
+def test_summary_rejects_malformed_defaults_for_entity_arguments(architecture):
+    session, handle = architecture
+    for arguments in (
+        {"expand_dependencies": None},
+        {"include_definition": 0},
+        {"offset": False},
+        {"limit": 50.0},
+        {"transitive": 1},
+    ):
+        result = session.adl_query(handle, view="summary", **arguments)
+        assert result["status"] == "failed"
+        assert result["diagnostics"][0]["location"] == "view"
+
+
 def test_search_examples_by_signature_attributes_and_helper_use(architecture):
     session, handle = architecture
     helpers = session.adl_query(handle, "operation", inputs=[1, 6, 6], outputs=[64, 64])
@@ -557,6 +571,8 @@ async def test_exploration_over_stdio_has_typed_results_and_recoverable_errors()
             Draft202012Validator.check_schema(tools[name].output_schema)
         loaded = await client.call_tool("adl_load", {"text": _architecture_text()})
         handle = loaded.structured_content["architecture"]["handle"]
+        base = await client.call_tool("adl_load", {"text": BASE})
+        base_identity = base.structured_content["architecture"]
 
         async def call(name, **arguments):
             result = await client.call_tool(name, {"architecture": handle, **arguments})
@@ -566,10 +582,33 @@ async def test_exploration_over_stdio_has_typed_results_and_recoverable_errors()
                 )
             return result
 
+        summary = await call("adl_query", view="summary")
+        assert not summary.is_error
+        assert (
+            summary.structured_content["base_digest"]
+            == loaded.structured_content["architecture"]["digest"]
+        )
+        assert summary.structured_content["summary"] == {
+            "name": "AArch64",
+            "instructions": 3,
+            "operations": 19,
+            "snippets": 18,
+            "register_files": {"X": 32, "NZCV": 1},
+        }
+        assert summary.structured_content["items"] == []
+        assert summary.structured_content["next_offset"] is None
+        base_summary = await call(
+            "adl_query", architecture=base_identity["handle"], view="summary"
+        )
+        assert not base_summary.is_error
+        assert base_summary.structured_content["base_digest"] == base_identity["digest"]
+        assert base_summary.structured_content["summary"]["instructions"] == 1
+
         query = await call(
             "adl_query", uses=ref("operation", "pair_64"), include_definition=True
         )
         assert not query.is_error and query.structured_content["total"] == 2
+        assert "summary" not in query.structured_content
         assert "semantic:" in query.structured_content["items"][0]["definition"]
         dependencies = await call(
             "adl_dependencies", target=ref("instruction", "INDIRECT_MAP")
@@ -598,6 +637,9 @@ async def test_exploration_over_stdio_has_typed_results_and_recoverable_errors()
                 {"target": ref("operation", "pair_64"), "inputs": [True, 0, 0]},
             ),
             ("adl_query", {"limit": 0}),
+            ("adl_query", {"view": "summary", "kind": "operation"}),
+            ("adl_query", {"view": "summary", "max_bytes": 2048}),
+            ("adl_query", {"view": "summary", "cursor": "unused"}),
             ("adl_dependencies", {"target": ref("operation", "missing")}),
         ]:
             assert (await call(name, **arguments)).is_error

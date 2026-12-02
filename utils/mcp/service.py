@@ -416,7 +416,7 @@ class AdlSession:
                 ],
             },
             guidance={
-                "workflow": "Use adl_describe to choose a pinned base and adl_open to retain it. Read individual documentation topics as needed. Submit an instruction fragment with adl_compose. Use adl_validate for a separate report.",
+                "workflow": 'Read adl_query(view="summary") for the supplied handle. Use adl_describe to choose a pinned base and adl_open to retain it. Read individual documentation topics as needed. Submit an instruction fragment with adl_compose. Use adl_validate for a separate report.',
                 "output": "Composition omits text and execution returns changes by default. Use adl_export for a downloadable YAML resource, or include_text=true for deliberate raw text within the fixed response limit. Oversized responses report their size and a retrieval path.",
                 "session": "Handles belong to this process. Identical text reuses a handle; adl_artifacts/adl_release manage capacity. Custom encodings are experimental relative to the base, not official Arm allocations.",
                 "fragment": "One instruction per fragment; instructions, snippets and operations only. Retrieve schema.fragment and example.XUADD64. Encoding is derived; expected_encoding is an optional assertion. Legacy reservation is accepted.",
@@ -672,6 +672,7 @@ class AdlSession:
         limit: int = 50,
         max_bytes: int | None = None,
         cursor: str | None = None,
+        view: str = "entities",
     ) -> dict[str, Any]:
         """Search typed native entities without executing their definitions."""
         arguments = dict(
@@ -689,6 +690,57 @@ class AdlSession:
             expand_dependencies=expand_dependencies,
             limit=limit,
         )
+        if view == "summary":
+            if (
+                kind != "instruction"
+                or any(
+                    v is not None
+                    for v in (
+                        name,
+                        name_contains,
+                        attributes,
+                        inputs,
+                        outputs,
+                        uses,
+                        refs,
+                        fields,
+                        cursor,
+                        max_bytes,
+                    )
+                )
+                or expand_dependencies is not False
+                or include_definition is not False
+                or type(offset) is not int
+                or offset != 0
+                or type(limit) is not int
+                or limit != 50
+                or transitive is not True
+            ):
+                return self._failure(
+                    "argument", "view", "summary accepts only architecture and view"
+                )
+            try:
+                artifact = self._get(architecture)
+            except AdlError as exc:
+                return self._error(exc)
+            arch = artifact.arch
+            summary = dict(
+                name=arch.name,
+                instructions=len(arch.instructions),
+                operations=len(arch.operations),
+                snippets=len(arch.snippets),
+                register_files={rf.name: len(rf.regs) for rf in arch.register_files},
+            )
+            return self._reply(
+                base_digest=artifact.digest,
+                summary=summary,
+                items=[],
+                offset=0,
+                total=0,
+                next_offset=None,
+            )
+        if view != "entities":
+            return self._failure("argument", "view", "unknown query view")
         return self._read_page(
             "adl_query", architecture, arguments, offset, max_bytes, cursor
         )

@@ -140,6 +140,7 @@ def make_server(local: AdlSession) -> Any:
             "Find definitions with adl_query, trace helper relationships with adl_dependencies and inspect direct calls with adl_explain_call. "
             "Use adl_evaluate for state-free helpers. "
             "Query, dependencies and explain_call accept max_bytes and cursor. Resume with architecture, cursor and optional max_bytes only. "
+            'Read adl_query(view="summary") for the selected architecture. '
         ),
     )
 
@@ -290,8 +291,16 @@ def make_server(local: AdlSession) -> Any:
         limit: models.PageLimit = 50,
         max_bytes: models.ResponseBudget | None = None,
         cursor: models.Cursor | None = None,
+        view: Literal["entities", "summary"] = "entities",
     ) -> models.QueryResponse:
-        """Find native definitions by name, attributes, signature or helper use. Batch refs and selected fields include documentation. max_bytes budgets both MCP representations without cutting items; continue with architecture/cursor and optional max_bytes only. Oversized items have exact JSON result resources. Legacy offset/limit calls remain available."""
+        """Use view="summary" with an architecture handle to get its digest and counts.
+
+        The default entity view finds definitions by name, attributes, signature
+        or helper use. Batch refs and selected fields can include documentation.
+        Use offset and limit for pagination or max_bytes to budget both MCP
+        representations while keeping items complete. Resume with architecture,
+        cursor and optional max_bytes. Oversized items have exact JSON resources.
+        """
         return models.result(
             local.adl_query(
                 architecture,
@@ -311,6 +320,7 @@ def make_server(local: AdlSession) -> Any:
                 limit=limit,
                 max_bytes=max_bytes,
                 cursor=cursor,
+                view=view,
             ),
             models.QuerySuccess,
         )

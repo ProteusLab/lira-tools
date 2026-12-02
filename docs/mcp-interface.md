@@ -7,7 +7,14 @@ architecture through an agent's context. Backend/package version is
 
 ## Authoring sequence
 
-A host may supply an already loaded architecture handle. Standalone clients obtain one with the first two calls below.
+A host may supply an already loaded workspace handle. Start directly with
+`adl_query(architecture=handle, view="summary")` in that case. The top-level
+`base_digest` identifies the selected artifact, including when the handle is
+for a composed architecture. The `summary` contains the architecture name,
+instruction, operation and snippet counts, and a map of register file names
+to their register counts. Use the default entity view for filters, selected
+fields, byte budgets and pagination. Standalone clients can obtain a handle
+using steps 1 and 2.
 
 1. Call `adl_describe()` for available bases, topic IDs and limits.
 2. Call `adl_open(base_id="aarch64", expected_digest=...)`, using the advertised

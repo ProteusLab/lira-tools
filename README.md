@@ -110,7 +110,7 @@ success/failure output schemas; the server validates its responses.
 | `adl_release` | `architecture` | `released`, `usage` |
 | `adl_export` | `architecture`, optional `include_text=false` | identity, downloadable resource link; exact YAML text on explicit request |
 | `adl_inspect` | `architecture`, optional `instruction`, `offset`, `limit` | register names, operand definitions, constraints, static execution support, encodings, pagination |
-| `adl_query` | `architecture`, optional kind/name/attribute/signature/uses filters, batch `refs`, `fields` (including `documentation`), `expand_dependencies`, `include_definition`, pagination, `max_bytes`, `cursor` | matching definitions, linked documentation, signatures, optional native YAML and bounded continuation |
+| `adl_query` | `architecture`, optional `view="summary"` or kind/name/attribute/signature/uses filters, batch `refs`, `fields` (including `documentation`), `expand_dependencies`, `include_definition`, pagination, `max_bytes`, `cursor` | selected architecture digest and counts in summary view, or matching definitions, documentation, signatures, optional native YAML and bounded continuation in entity view |
 | `adl_dependencies` | `architecture`, `target: {kind, name}`, optional `direction`, `transitive`, pagination, `max_bytes`, `cursor` | dependency or caller closure, distances, reference locations, missing definitions |
 | `adl_explain_call` | `architecture`, `caller`, `callee`, pagination, `max_bytes`, `cursor` | direct semantic calls, positional arguments, widths, operand/value origins, results |
 | `adl_evaluate` | `architecture`, `target`, positional `inputs`, optional `enc_base` | scalar helper inputs/outputs, signature, statement count |
