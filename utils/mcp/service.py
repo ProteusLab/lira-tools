@@ -39,6 +39,14 @@ from utils.adl.native_adl import (
 )
 from utils.adl.native_schema import NativeSchemaError, fragment_schema
 
+from .retrieval import (
+    MIN_RESPONSE_BUDGET,
+    Continuation,
+    RetrievalError,
+    RetrievalStore,
+    mcp_result_bytes,
+)
+
 BACKEND_VERSION = "lira-tools-0.1.0"
 CONTRACT_VERSION = 1
 MAX_RESPONSE_BYTES = 256 * 1024
@@ -149,6 +157,13 @@ def _envelope(
     }
 
 
+def _valid_page_budget(max_bytes: object) -> bool:
+    return (
+        type(max_bytes) is int
+        and MIN_RESPONSE_BUDGET <= max_bytes <= MAX_RESPONSE_BYTES
+    )
+
+
 @dataclass(frozen=True)
 class Artifact:
     text: str
@@ -170,10 +185,12 @@ class AdlSession:
     def __init__(self) -> None:
         self._artifacts: dict[str, Artifact] = {}
         self._retained_bytes = 0
+        self._retrievals = RetrievalStore()
 
     def close(self) -> None:
         self._artifacts.clear()
         self._retained_bytes = 0
+        self._retrievals.clear()
 
     def _reply(
         self,
@@ -405,7 +422,7 @@ class AdlSession:
                 "fragment": "One instruction per fragment; instructions, snippets and operations only. Retrieve schema.fragment and example.XUADD64. Encoding is derived; expected_encoding is an optional assertion. Legacy reservation is accepted.",
                 "execution": "Words execute in supplied order in a fresh machine. PC writes change state, not the next word. Only completed steps appear after failure. Execution support is independent of model validity; encoding sampling is evidence, not a proof.",
                 "state": "initial_state uses {registers: {X: {x0: '0x1'}}, pc: '0x0'}. Omitted values start at zero. Discover register names using adl_inspect.",
-                "retrieval": "Find definitions with adl_query, trace dependencies with adl_dependencies and inspect direct semantic calls with adl_explain_call.",
+                "retrieval": "Use adl_describe(topic='index') to navigate topics. adl_query accepts exact refs, selected fields including documentation, and expand_dependencies. Query, dependencies and explain_call accept max_bytes and opaque cursor continuation; each keeps complete items and offers exact JSON result resources. adl_inspect includes documented operand interpretations; null means unavailable.",
             },
             examples={"XUADD64": "example.XUADD64", "XBSEL64": "example.XBSEL64"},
         )
@@ -492,6 +509,7 @@ class AdlSession:
         artifact = self._artifacts.pop(architecture, None)
         if artifact is not None:
             self._retained_bytes -= len(artifact.text.encode("utf-8"))
+            self._retrievals.release(architecture)
         return self._reply(released=artifact is not None, usage=self._usage())
 
     def _resource(self, handle: str) -> dict[str, Any]:
@@ -506,6 +524,13 @@ class AdlSession:
     def artifact_text(self, architecture: str) -> str:
         """Explicit artifact read for the MCP resource transport."""
         return self._get(architecture).text
+
+    def result_text(self, token: str) -> str:
+        """Read one exact query/dependency/call result through the resource transport."""
+        try:
+            return self._retrievals.result_text(token)
+        except RetrievalError as exc:
+            raise AdlError("resource", exc.location, str(exc)) from exc
 
     def adl_export(
         self, architecture: str, include_text: bool = False
@@ -645,6 +670,8 @@ class AdlSession:
         expand_dependencies: bool = False,
         offset: int = 0,
         limit: int = 50,
+        max_bytes: int | None = None,
+        cursor: str | None = None,
     ) -> dict[str, Any]:
         """Search typed native entities without executing their definitions."""
         arguments = dict(
@@ -662,7 +689,9 @@ class AdlSession:
             expand_dependencies=expand_dependencies,
             limit=limit,
         )
-        return self._read_page("adl_query", architecture, arguments, offset)
+        return self._read_page(
+            "adl_query", architecture, arguments, offset, max_bytes, cursor
+        )
 
     def adl_dependencies(
         self,
@@ -673,6 +702,8 @@ class AdlSession:
         transitive: bool = True,
         offset: int = 0,
         limit: int = 50,
+        max_bytes: int | None = None,
+        cursor: str | None = None,
     ) -> dict[str, Any]:
         """Trace definitions and their callers with native reference locations."""
         return self._read_page(
@@ -685,6 +716,8 @@ class AdlSession:
                 limit=limit,
             ),
             offset,
+            max_bytes,
+            cursor,
         )
 
     def adl_explain_call(
@@ -695,6 +728,8 @@ class AdlSession:
         *,
         offset: int = 0,
         limit: int = 50,
+        max_bytes: int | None = None,
+        cursor: str | None = None,
     ) -> dict[str, Any]:
         """Show argument origins at direct semantic call sites, without guessing roles."""
         return self._read_page(
@@ -706,11 +741,71 @@ class AdlSession:
                 limit=limit,
             ),
             offset,
+            max_bytes,
+            cursor,
         )
 
-    def _read_page(self, method, architecture, arguments, offset):
+    def _read_page(self, method, architecture, arguments, offset, max_bytes, cursor):
+        """Execute immutable reads and optionally fit complete items to a byte budget."""
+        defaults = {
+            "adl_query": dict(
+                kind="instruction",
+                name=None,
+                name_contains=None,
+                attributes=None,
+                inputs=None,
+                outputs=None,
+                uses=None,
+                transitive=True,
+                include_definition=False,
+                refs=None,
+                fields=None,
+                expand_dependencies=False,
+                limit=50,
+            ),
+            "adl_dependencies": dict(
+                target=None, direction="dependencies", transitive=True, limit=50
+            ),
+            "adl_explain_call": dict(caller=None, callee=None, limit=50),
+        }
+        entry = None
         try:
             artifact = self._get(architecture)
+            if type(offset) is not int or offset < 0:
+                raise AdlError(
+                    "argument", "offset", "offset must be a nonnegative integer"
+                )
+            if cursor is not None:
+                if offset != 0 or any(
+                    type(value) is not type(defaults[method][key])
+                    or value != defaults[method][key]
+                    for key, value in arguments.items()
+                ):
+                    raise AdlError(
+                        "argument",
+                        "cursor",
+                        "Continue with architecture, cursor and optional max_bytes only; filters are retained",
+                    )
+                previous = self._retrievals.resume(
+                    cursor, method, architecture, artifact.digest
+                )
+                arguments, offset = previous.arguments, previous.offset
+                if max_bytes is None:
+                    max_bytes = previous.max_bytes
+            if max_bytes is not None and not _valid_page_budget(max_bytes):
+                raise AdlError(
+                    "argument",
+                    "max_bytes",
+                    f"max_bytes must be {MIN_RESPONSE_BUDGET}..{MAX_RESPONSE_BYTES}",
+                )
+            entry = Continuation(
+                method,
+                architecture,
+                artifact.digest,
+                arguments,
+                offset,
+                max_bytes if max_bytes is not None else MAX_RESPONSE_BYTES,
+            )
             args = dict(arguments)
             if method == "adl_query":
                 if args["refs"] is not None:
@@ -764,11 +859,148 @@ class AdlSession:
                     ),
                 )
             payload = dict(base_digest=artifact.digest, **payload)
-            return self._reply(**payload)
+            return self._page_reply(payload, entry, max_bytes)
         except AdlError as exc:
-            return self._error(exc)
+            result = _envelope(
+                "unsupported" if exc.unsupported else "failed",
+                [issue(exc.code, exc.location, str(exc))],
+            )
         except ExplorationError as exc:
-            return self._exploration_failure(exc)
+            result = _envelope(
+                "unsupported" if exc.unsupported else "failed", exc.diagnostics
+            )
+        except RetrievalError as exc:
+            result = _envelope(
+                "failed",
+                [
+                    issue(
+                        "cursor" if exc.location == "cursor" else "response_size",
+                        exc.location,
+                        str(exc),
+                    )
+                ],
+            )
+        return self._page_error_reply(result, architecture, max_bytes, entry)
+
+    def page_validation_failure(self, architecture, max_bytes, diagnostics):
+        """Apply retrieval limits to transport validation failures."""
+        return self._page_error_reply(
+            _envelope("failed", diagnostics), architecture, max_bytes
+        )
+
+    def _page_error_reply(self, result, architecture, max_bytes, entry=None):
+        budgeted = _valid_page_budget(max_bytes)
+        budget = max_bytes if budgeted else MAX_RESPONSE_BYTES
+        size = (
+            mcp_result_bytes(result)
+            if budgeted
+            else len(json.dumps(result).encode("utf-8"))
+        )
+        if size <= budget:
+            return result
+        if isinstance(architecture, str) and architecture in self._artifacts:
+            try:
+                return self._page_too_large(result, architecture, budget, size, entry)
+            except RetrievalError:
+                pass
+        return self._failure(
+            "response_size",
+            "response",
+            "Diagnostics exceed the response budget; narrow the original request",
+            output_bytes=size,
+            max_response_bytes=budget,
+        )
+
+    def _page_reply(self, payload, entry, max_bytes):
+        full = _envelope(**payload)
+        if max_bytes is None:
+            size = len(json.dumps(full).encode("utf-8"))
+            if size <= MAX_RESPONSE_BYTES:
+                return full
+            return self._page_too_large(
+                full, entry.architecture, MAX_RESPONSE_BYTES, size, entry
+            )
+
+        items = payload["items"]
+
+        def candidate(count):
+            next_offset = payload["offset"] + count
+            more = next_offset < payload["total"]
+            reason = "page_budget" if count < len(items) else "page_limit"
+            return {
+                **full,
+                "items": items[:count],
+                "next_offset": next_offset if more else None,
+                "next_cursor": "0" * 32 if more else None,
+                "omissions": (
+                    [
+                        {
+                            "reason": reason,
+                            "message": "Additional complete items are available through next_cursor.",
+                        }
+                    ]
+                    if more
+                    else []
+                ),
+            }
+
+        result = candidate(len(items))
+        size = mcp_result_bytes(result)
+        if size > max_bytes:
+            best = None
+            for count in range(1, len(items)):
+                proposed = candidate(count)
+                if mcp_result_bytes(proposed) > max_bytes:
+                    break
+                best = proposed
+            if best is None:
+                return self._page_too_large(
+                    full, entry.architecture, max_bytes, size, entry
+                )
+            result = best
+        if result["next_cursor"] is not None:
+            continuation = Continuation(
+                entry.method,
+                entry.architecture,
+                entry.digest,
+                entry.arguments,
+                result["next_offset"],
+                max_bytes,
+            )
+            try:
+                result["next_cursor"] = self._retrievals.cursor(continuation)
+            except RetrievalError:
+                return self._page_too_large(
+                    full, entry.architecture, max_bytes, mcp_result_bytes(result), entry
+                )
+        return result
+
+    def _page_too_large(self, full, architecture, budget, output_bytes, entry):
+        uri = self._retrievals.retain_result(architecture, full)
+        retrieval = {"tool": "resources/read", "arguments": {"uri": uri}, "uri": uri}
+        if entry is not None:
+            try:
+                retry = self._retrievals.cursor(entry)
+            except RetrievalError:
+                pass
+            else:
+                retrieval = {
+                    "tool": entry.method,
+                    "arguments": {
+                        "architecture": architecture,
+                        "cursor": retry,
+                        "max_bytes": MAX_RESPONSE_BYTES,
+                    },
+                    "uri": uri,
+                }
+        return self._failure(
+            "response_size",
+            "response",
+            "Complete result exceeds the response budget; read the exact JSON result resource or restart with smaller fields. No item was truncated.",
+            output_bytes=output_bytes,
+            max_response_bytes=budget,
+            retrieval=retrieval,
+        )
 
     def adl_evaluate(
         self,

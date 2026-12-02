@@ -120,7 +120,7 @@
     "fragment": "One instruction per fragment; instructions, snippets and operations only. Retrieve schema.fragment and example.XUADD64. Encoding is derived; expected_encoding is an optional assertion. Legacy reservation is accepted.",
     "execution": "Words execute in supplied order in a fresh machine. PC writes change state, not the next word. Only completed steps appear after failure. Execution support is independent of model validity; encoding sampling is evidence, not a proof.",
     "state": "initial_state uses {registers: {X: {x0: '0x1'}}, pc: '0x0'}. Omitted values start at zero. Discover register names using adl_inspect.",
-    "retrieval": "Find definitions with adl_query, trace dependencies with adl_dependencies and inspect direct semantic calls with adl_explain_call."
+    "retrieval": "Use adl_describe(topic='index') to navigate topics. adl_query accepts exact refs, selected fields including documentation, and expand_dependencies. Query, dependencies and explain_call accept max_bytes and opaque cursor continuation; each keeps complete items and offers exact JSON result resources. adl_inspect includes documented operand interpretations; null means unavailable."
   },
   "examples": {
     "XUADD64": "example.XUADD64",

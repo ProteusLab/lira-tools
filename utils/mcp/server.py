@@ -90,10 +90,16 @@ def make_server(local: AdlSession) -> Any:
                     ]
                 else:
                     raise
-                return models.result(
-                    local._reply("failed", diagnostics),
-                    models.Success,
-                )
+                if name in ("adl_query", "adl_dependencies", "adl_explain_call"):
+                    supplied = arguments or {}
+                    payload = local.page_validation_failure(
+                        supplied.get("architecture"),
+                        supplied.get("max_bytes"),
+                        diagnostics,
+                    )
+                else:
+                    payload = local._reply("failed", diagnostics)
+                return models.result(payload, models.Success)
 
         async def read_resource(self, uri, context):
             # The SDK template adapter wraps even async results in a synchronous
@@ -110,6 +116,17 @@ def make_server(local: AdlSession) -> Any:
                 return [
                     ReadResourceContents(content=text, mime_type="application/yaml")
                 ]
+            result = re.fullmatch(
+                r"adl://results/([0-9a-f]{64})/result\.json", str(uri)
+            )
+            if result:
+                try:
+                    text = local.result_text(result.group(1))
+                except AdlError as exc:
+                    raise ResourceNotFoundError(str(exc)) from exc
+                return [
+                    ReadResourceContents(content=text, mime_type="application/json")
+                ]
             return await super().read_resource(uri, context)
 
     server = ArtifactServer(
@@ -122,6 +139,7 @@ def make_server(local: AdlSession) -> Any:
             "adl_inspect lists registers and operands. adl_decode does not execute. adl_execute consumes words in supplied order. "
             "Find definitions with adl_query, trace helper relationships with adl_dependencies and inspect direct calls with adl_explain_call. "
             "Use adl_evaluate for state-free helpers. "
+            "Query, dependencies and explain_call accept max_bytes and cursor. Resume with architecture, cursor and optional max_bytes only. "
         ),
     )
 
@@ -165,6 +183,11 @@ def make_server(local: AdlSession) -> Any:
     async def architecture_yaml(architecture: str) -> str:
         """Download exact native YAML for a retained artifact; handles expire on release."""
         return local.artifact_text(architecture)
+
+    @server.resource("adl://results/{result}/result.json", mime_type="application/json")
+    async def retrieval_json(result: str) -> str:
+        """Exact retrieval result; expires on session close, eviction or parent release."""
+        return local.result_text(result)
 
     @server.tool(annotations=effect, structured_output=True)
     async def adl_load(
@@ -265,8 +288,10 @@ def make_server(local: AdlSession) -> Any:
         expand_dependencies: bool = False,
         offset: models.PageOffset = 0,
         limit: models.PageLimit = 50,
+        max_bytes: models.ResponseBudget | None = None,
+        cursor: models.Cursor | None = None,
     ) -> models.QueryResponse:
-        """Find native definitions by name, attributes, signature or helper use. Batch refs and selected fields include documentation. Use offset and limit to page complete entities."""
+        """Find native definitions by name, attributes, signature or helper use. Batch refs and selected fields include documentation. max_bytes budgets both MCP representations without cutting items; continue with architecture/cursor and optional max_bytes only. Oversized items have exact JSON result resources. Legacy offset/limit calls remain available."""
         return models.result(
             local.adl_query(
                 architecture,
@@ -284,6 +309,8 @@ def make_server(local: AdlSession) -> Any:
                 expand_dependencies=expand_dependencies,
                 offset=offset,
                 limit=limit,
+                max_bytes=max_bytes,
+                cursor=cursor,
             ),
             models.QuerySuccess,
         )
@@ -296,6 +323,8 @@ def make_server(local: AdlSession) -> Any:
         transitive: bool = True,
         offset: models.PageOffset = 0,
         limit: models.PageLimit = 50,
+        max_bytes: models.ResponseBudget | None = None,
+        cursor: models.Cursor | None = None,
     ) -> models.DependenciesResponse:
         """Trace helper dependencies or reverse callers with reference locations and shortest distances. Includes encoding helpers, tables, registers, and implicit FPU bindings. Missing referenced definitions have exists=false. Traversal terminates on cycles; pagination applies to the sorted closure."""
         return models.result(
@@ -306,6 +335,8 @@ def make_server(local: AdlSession) -> Any:
                 transitive=transitive,
                 offset=offset,
                 limit=limit,
+                max_bytes=max_bytes,
+                cursor=cursor,
             ),
             models.DependenciesSuccess,
         )
@@ -317,6 +348,8 @@ def make_server(local: AdlSession) -> Any:
         callee: models.CallableRef | None = None,
         offset: models.PageOffset = 0,
         limit: models.PageLimit = 50,
+        max_bytes: models.ResponseBudget | None = None,
+        cursor: models.Cursor | None = None,
     ) -> models.ExplainCallResponse:
         """Explain direct semantic calls in an instruction or snippet. Return positional arguments, widths, immediate origins (raw operands, inputs, constants or computed values), results and native statement locations. Roles are call-site evidence, not global semantic argument names. Encoding snippet calls are discoverable through adl_dependencies."""
         return models.result(
@@ -326,6 +359,8 @@ def make_server(local: AdlSession) -> Any:
                 callee.model_dump() if callee is not None else None,
                 offset=offset,
                 limit=limit,
+                max_bytes=max_bytes,
+                cursor=cursor,
             ),
             models.ExplainCallSuccess,
         )

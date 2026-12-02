@@ -145,4 +145,6 @@ error with a null ID. The server resumes reading at the next line.
 
 All tools publish typed input/output schemas and versioned diagnostic envelopes.
 Validation findings use `isError=false`; invocation, capacity and response-size
-failures use `isError=true`.
+failures use `isError=true`. The `yaml` format, `reservation`, and
+`include_definition` aliases are accepted. See the
+[retrieval guide](mcp-retrieval.md) for bounded pages and result resources.

@@ -512,6 +512,38 @@ def test_composed_text_above_artifact_limit_is_a_capacity_failure(session, monke
     assert local.adl_artifacts() == before
 
 
+def test_size_limit_applies_to_queries_composition_and_traces(session, monkeypatch):
+    from utils.mcp import service
+
+    local, base = session
+    monkeypatch.setattr(service, "MAX_RESPONSE_BYTES", 2048)
+    result = local.adl_query(base, kind="snippet", include_definition=True, limit=200)
+    assert (
+        result["status"] == "failed"
+        and result["diagnostics"][0]["code"] == "response_size"
+    )
+    assert result["retrieval"]["arguments"]["architecture"] == base
+    assert (
+        local.adl_query(base, kind="snippet", fields=[], limit=1)["status"] == "passed"
+    )
+    composed = local.adl_compose(base, [{"fragment": ADD}])
+    assert composed["status"] == "passed", composed
+    handle = composed["architecture"]["handle"]
+    assert "text" not in composed["architecture"]
+    oversized = local.adl_compose(base, [{"fragment": ADD}], include_text=True)
+    assert oversized["diagnostics"][0]["code"] == "response_size"
+    assert oversized["retrieval"]["arguments"]["architecture"] == handle
+    word = local.adl_encode(handle, "XUADD64", {"Rm": 0, "Rn": 0, "Rd": 0})["word"]
+    oversized = local.adl_execute(
+        handle, [word] * 8, {"registers": {"X": {"x0": 1}}}, trace_mode="full"
+    )
+    assert oversized["diagnostics"][0]["code"] == "response_size"
+    assert oversized["retrieval"]["tool"] == "adl_execute"
+    quiet = local.adl_execute(**oversized["retrieval"]["arguments"])
+    assert quiet["status"] == "passed" and quiet["completed_steps"] == 8
+    assert quiet["final_state"]["registers"]["X"][0] == "0x100"
+
+
 @pytest.fixture
 def anyio_backend():
     return "asyncio"

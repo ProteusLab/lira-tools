@@ -18,6 +18,7 @@ from typing_extensions import TypedDict
 
 from utils.adl.native_adl import MAX_TEXT
 
+from .retrieval import MIN_RESPONSE_BUDGET
 from .service import MAX_FRAGMENTS
 
 
@@ -39,6 +40,23 @@ Name = Annotated[str, Field(strict=True, min_length=1)]
 PositiveWidth = Annotated[int, Field(strict=True, ge=1)]
 PageOffset = Annotated[int, Field(strict=True, ge=0)]
 PageLimit = Annotated[int, Field(strict=True, ge=1, le=200)]
+ResponseBudget = Annotated[
+    int,
+    Field(
+        strict=True,
+        ge=MIN_RESPONSE_BUDGET,
+        le=256 * 1024,
+        description="Byte budget for the serialized MCP result including text and structured content. Items remain complete; oversized items use exact JSON resources.",
+    ),
+]
+Cursor = Annotated[
+    str,
+    Field(
+        strict=True,
+        min_length=1,
+        description="Opaque continuation from the same tool and architecture. Resume with architecture, cursor and optional max_bytes only.",
+    ),
+]
 
 
 class EntityRef(Model):
@@ -495,11 +513,18 @@ class DefinitionInfo(EntityRef):
     documentation: EntityDocumentation | None = None
 
 
+class Omission(Model):
+    reason: Literal["page_budget", "page_limit"]
+    message: str
+
+
 class PagedSuccess(Success):
     base_digest: str
     total: int
     offset: int
     next_offset: int | None
+    next_cursor: str | None = None
+    omissions: list[Omission] | None = None
 
 
 class QuerySuccess(PagedSuccess):
