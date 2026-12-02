@@ -18,13 +18,17 @@ test = [
     "pytest",
     "pytest-cov",
 ]
+mcp = ["mcp==2.3.0"]
+
+[project.scripts]
+lira-adl-mcp = "utils.mcp.server:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["lib*", "cpp*", "interpreter*", "encoder*", "decoder*", "utils*"]
+include = ["lib*", "cpp*", "interpreter*", "encoder*", "decoder*", "utils*", "lira_adl*"]
 
 [tool.pytest.ini_options]
-testpaths = ["cpp/tests", "interpreter/tests", "utils/adl/tests"]
+testpaths = ["cpp/tests", "interpreter/tests", "utils/adl/tests", "utils/mcp/tests"]
 pythonpath = ["."]
 
 [tool.setuptools.package-data]
@@ -32,5 +36,5 @@ cpp = ["templates/*.jinja"]
 interpreter = ["templates/*.jinja"]
 encoder = ["templates/*.jinja"]
 decoder = ["templates/*.jinja"]
-
 "utils.adl" = ["examples/*.yaml", "resources/*.json", "resources/*.gz"]
+"utils.mcp" = ["tests/fixtures/*.yaml", "tests/fixtures/*.json"]

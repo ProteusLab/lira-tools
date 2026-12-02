@@ -1,0 +1,300 @@
+"""Optional SDK 2 stdio transport for the native ADL service."""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import sys
+from typing import Annotated, Any, Literal
+
+from pydantic import Field, ValidationError
+
+from . import models
+from .service import BACKEND_VERSION, MAX_TEXT, AdlError, AdlSession
+
+# A JSON string can encode one UTF-8 byte in a six-character escape.
+# Leave room for the rest of the JSON-RPC request around the YAML text.
+MAX_STDIO_LINE_BYTES = 6 * MAX_TEXT + 16 * 1024
+
+
+def _validation_diagnostics(error: ValidationError, arguments: dict) -> list[dict]:
+    """Remove union-branch implementation names and rejected values from errors."""
+    diagnostics = {}
+    numeric = {"greater_than_equal", "greater_than", "less_than_equal", "less_than"}
+    for detail in error.errors(
+        include_url=False, include_context=False, include_input=False
+    ):
+        node, path = arguments, ""
+        components = detail["loc"]
+        for index, component in enumerate(components):
+            if (
+                isinstance(component, int)
+                and isinstance(node, list)
+                and 0 <= component < len(node)
+            ):
+                path += f"[{component}]"
+                node = node[component]
+            elif isinstance(node, dict) and component in node:
+                path += ("." if path else "") + str(component)
+                node = node[component]
+            elif index == len(components) - 1 and detail["type"] in (
+                "missing",
+                "extra_forbidden",
+            ):
+                path += ("." if path else "") + str(component)
+        path = path or "arguments"
+        record = {
+            "code": "value" if detail["type"] in numeric else "argument",
+            "location": path,
+            "message": detail["msg"],
+        }
+        if path not in diagnostics or detail["type"] in numeric:
+            diagnostics[path] = record
+    return [
+        record
+        for path, record in diagnostics.items()
+        if not any(
+            other != path
+            and (other.startswith(path + ".") or other.startswith(path + "["))
+            for other in diagnostics
+        )
+    ]
+
+
+def make_server(local: AdlSession) -> Any:
+    """Register the discoverable ADL tools without coupling the service to MCP."""
+    from mcp.server.mcpserver import MCPServer
+    from mcp.server.lowlevel.helper_types import ReadResourceContents
+    from mcp.server.mcpserver.exceptions import (
+        ResourceNotFoundError,
+        ToolError,
+        UnexpectedToolError,
+    )
+    from mcp.types import ToolAnnotations
+
+    class ArtifactServer(MCPServer):
+        async def call_tool(self, name, arguments, context=None):
+            try:
+                return await super().call_tool(name, arguments, context)
+            except ToolError as exc:
+                if isinstance(exc, UnexpectedToolError):
+                    raise
+                if isinstance(exc.__cause__, ValidationError):
+                    diagnostics = _validation_diagnostics(exc.__cause__, arguments)
+                elif self._tool_manager.get_tool(name) is None:
+                    diagnostics = [
+                        {
+                            "code": "argument",
+                            "location": "tool",
+                            "message": f"Unknown tool {name}",
+                        }
+                    ]
+                else:
+                    raise
+                return models.result(
+                    local._reply("failed", diagnostics),
+                    models.Success,
+                )
+
+        async def read_resource(self, uri, context):
+            # The SDK template adapter wraps even async results in a synchronous
+            # closure and dispatches that closure to a worker thread. Retained
+            # text is already in memory; serve it directly on the event loop.
+            match = re.fullmatch(
+                r"adl://artifacts/([A-Za-z0-9_-]+)/architecture\.yaml", str(uri)
+            )
+            if match:
+                try:
+                    text = local.artifact_text(match.group(1))
+                except AdlError as exc:
+                    raise ResourceNotFoundError(str(exc)) from exc
+                return [
+                    ReadResourceContents(content=text, mime_type="application/yaml")
+                ]
+            return await super().read_resource(uri, context)
+
+    server = ArtifactServer(
+        "lira-adl",
+        version=BACKEND_VERSION,
+        instructions=(
+            "Use a supplied architecture handle directly, or select a pinned base with adl_describe and adl_open. Read documentation by topic. "
+            "Use adl_export to download the retained YAML and adl_release to reclaim capacity. "
+        ),
+    )
+
+    read = ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=False,
+    )
+    effect = ToolAnnotations(
+        readOnlyHint=False,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=False,
+    )
+
+    @server.tool(annotations=read, structured_output=True)
+    async def adl_describe(
+        topic: models.Name | None = None, architecture: models.Handle | None = None
+    ) -> models.DescribeResponse:
+        """Read the compact overview or one exact operations, grammar, effects, schema or example topic."""
+        return models.result(
+            local.adl_describe(topic, architecture), models.DescribeSuccess
+        )
+
+    @server.tool(annotations=effect, structured_output=True)
+    async def adl_open(
+        base_id: models.Name,
+        expected_digest: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")],
+    ) -> models.OpenResponse:
+        """Select a server-held pinned base. Obtain its ID and SHA-256 from adl_describe."""
+        return models.result(
+            local.adl_open(base_id, expected_digest),
+            models.OpenSuccess,
+            models.CapacityFailure,
+        )
+
+    @server.resource(
+        "adl://artifacts/{architecture}/architecture.yaml", mime_type="application/yaml"
+    )
+    async def architecture_yaml(architecture: str) -> str:
+        """Download exact native YAML for a retained artifact; handles expire on release."""
+        return local.artifact_text(architecture)
+
+    @server.tool(annotations=effect, structured_output=True)
+    async def adl_load(
+        text: models.YamlText,
+        format: Literal["lira-yaml-v1", "yaml"] = "lira-yaml-v1",
+    ) -> models.LoadResponse:
+        """Load immutable AArch64 YAML in this process; identical text reuses its handle."""
+        return models.result(
+            local.adl_load(text, format),
+            models.LoadSuccess,
+            models.CapacityFailure,
+            findings=True,
+        )
+
+    @server.tool(annotations=read, structured_output=True)
+    async def adl_artifacts() -> models.ArtifactsResponse:
+        """List retained handles, exact-text digests, sizes and remaining session capacity."""
+        return models.result(local.adl_artifacts(), models.ArtifactsSuccess)
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False,
+            destructiveHint=True,
+            idempotentHint=True,
+            openWorldHint=False,
+        ),
+        structured_output=True,
+    )
+    async def adl_release(architecture: models.Handle) -> models.ReleaseResponse:
+        """Release one handle to free capacity; repeating release succeeds with released=false."""
+        return models.result(local.adl_release(architecture), models.ReleaseSuccess)
+
+    @server.tool(annotations=read, structured_output=True)
+    async def adl_export(
+        architecture: models.Handle,
+        include_text: Annotated[bool, Field(strict=True)] = False,
+    ) -> models.ExportResponse:
+        """Get a downloadable exact YAML resource; optionally request raw text within the fixed response limit."""
+        return models.result(
+            local.adl_export(architecture, include_text), models.ExportSuccess
+        )
+
+    # The SDK builds the top-level request model from each decorated signature.
+    # Apply the same unknown-field policy as the nested request models.
+    for tool in server._tool_manager.list_tools():
+        arguments = tool.fn_metadata.arg_model
+        arguments.model_config["extra"] = "forbid"
+        arguments.model_rebuild(force=True)
+        tool.parameters = arguments.model_json_schema(by_alias=True)
+    return server
+
+
+class _Input:
+    """Async pipe lines without a blocking worker-thread stdin reader."""
+
+    def __init__(self, reader: asyncio.StreamReader, output: _Output):
+        self.reader = reader
+        self.output = output
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self) -> str:
+        discarding = False
+        while True:
+            try:
+                line = await self.reader.readuntil(b"\n")
+            except asyncio.LimitOverrunError as exc:
+                if not discarding:
+                    await self.output.parse_error(
+                        f"JSON-RPC line exceeds {MAX_STDIO_LINE_BYTES} bytes"
+                    )
+                    discarding = True
+                await self.reader.readexactly(exc.consumed)
+                continue
+            except asyncio.IncompleteReadError as exc:
+                if discarding or not exc.partial:
+                    raise StopAsyncIteration from None
+                line = exc.partial
+            if discarding:
+                discarding = False
+                continue
+            try:
+                return line.decode("utf-8")
+            except UnicodeDecodeError:
+                await self.output.parse_error("JSON-RPC line must be UTF-8")
+
+
+class _Output:
+    async def write(self, text: str) -> None:
+        sys.stdout.buffer.write(text.encode("utf-8"))
+
+    async def flush(self) -> None:
+        sys.stdout.buffer.flush()
+
+    async def parse_error(self, message: str) -> None:
+        from mcp.types import PARSE_ERROR, ErrorData, JSONRPCError
+
+        error = JSONRPCError(
+            jsonrpc="2.0", id=None, error=ErrorData(code=PARSE_ERROR, message=message)
+        )
+        await self.write(
+            error.model_dump_json(by_alias=True, exclude_unset=True) + "\n"
+        )
+        await self.flush()
+
+
+async def _serve() -> None:
+    from mcp.server.stdio import stdio_server
+
+    local = AdlSession()
+    server = make_server(local)
+    reader = asyncio.StreamReader(limit=MAX_STDIO_LINE_BYTES)
+    transport, _ = await asyncio.get_running_loop().connect_read_pipe(
+        lambda: asyncio.StreamReaderProtocol(reader), sys.stdin.buffer
+    )
+    output = _Output()
+    try:
+        async with stdio_server(stdin=_Input(reader, output), stdout=output) as (
+            read,
+            write,
+        ):
+            lowlevel = server._lowlevel_server
+            await lowlevel.run(read, write, lowlevel.create_initialization_options())
+    finally:
+        transport.close()
+        local.close()
+
+
+def main() -> None:
+    """Run the optional local stdio MCP server."""
+    asyncio.run(_serve())
+
+
+if __name__ == "__main__":
+    main()

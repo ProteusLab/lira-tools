@@ -1,0 +1,331 @@
+name: AArch64
+attributes:
+  - isa.A64
+  - endianness.little
+register_files:
+  - name: X
+    attributes:
+      - gpr
+    reg_size:
+      lanes_base: 64
+      lanes_mult:
+    regs:
+      - name: x0
+        attributes: []
+      - name: x1
+        attributes: []
+      - name: x2
+        attributes: []
+      - name: x3
+        attributes: []
+      - name: x4
+        attributes: []
+      - name: x5
+        attributes: []
+      - name: x6
+        attributes: []
+      - name: x7
+        attributes: []
+      - name: x8
+        attributes: []
+      - name: x9
+        attributes: []
+      - name: x10
+        attributes: []
+      - name: x11
+        attributes: []
+      - name: x12
+        attributes: []
+      - name: x13
+        attributes: []
+      - name: x14
+        attributes: []
+      - name: x15
+        attributes: []
+      - name: x16
+        attributes: []
+      - name: x17
+        attributes: []
+      - name: x18
+        attributes: []
+      - name: x19
+        attributes: []
+      - name: x20
+        attributes: []
+      - name: x21
+        attributes: []
+      - name: x22
+        attributes: []
+      - name: x23
+        attributes: []
+      - name: x24
+        attributes: []
+      - name: x25
+        attributes: []
+      - name: x26
+        attributes: []
+      - name: x27
+        attributes: []
+      - name: x28
+        attributes: []
+      - name: x29
+        attributes: []
+      - name: x30
+        attributes:
+          - lr
+      - name: sp
+        attributes:
+          - sp
+  - name: NZCV
+    attributes:
+      - flags
+    reg_size:
+      lanes_base: 4
+      lanes_mult:
+    regs:
+      - name: nzcv
+        attributes:
+          - flags
+system_registers: []
+environment_functions: []
+tables_int: []
+operations:
+  - name: lsr_32
+    attributes: []
+    inputs:
+      - 32
+      - 32
+    outputs:
+      - 32
+    semantic_base: lsr
+    semantic_func:
+    semantic_func_128:
+    semantic_table:
+  - name: extract_low_32_to_5
+    attributes: []
+    inputs:
+      - 32
+    outputs:
+      - 5
+    semantic_base: extract_low
+    semantic_func:
+    semantic_func_128:
+    semantic_table:
+  - name: lsl_32
+    attributes: []
+    inputs:
+      - 32
+      - 32
+    outputs:
+      - 32
+    semantic_base: lsl
+    semantic_func:
+    semantic_func_128:
+    semantic_table:
+  - name: orr_32
+    attributes: []
+    inputs:
+      - 32
+      - 32
+    outputs:
+      - 32
+    semantic_base: orr
+    semantic_func:
+    semantic_func_128:
+    semantic_table:
+  - name: extend_zero_5_to_32
+    attributes: []
+    inputs:
+      - 5
+    outputs:
+      - 32
+    semantic_base: extend_zero
+    semantic_func:
+    semantic_func_128:
+    semantic_table:
+  - name: add_64
+    attributes: []
+    inputs:
+      - 64
+      - 64
+    outputs:
+      - 64
+    semantic_base: add
+    semantic_func:
+    semantic_func_128:
+    semantic_table:
+  - name: ult_64
+    attributes: []
+    inputs:
+      - 64
+      - 64
+    outputs:
+      - 1
+    semantic_base: ult
+    semantic_func:
+    semantic_func_128:
+    semantic_table:
+  - name: and_64
+    attributes: []
+    inputs:
+      - 64
+      - 64
+    outputs:
+      - 64
+    semantic_base: and
+    semantic_func:
+    semantic_func_128:
+    semantic_table:
+  - name: select_64
+    attributes: []
+    inputs:
+      - 1
+      - 64
+      - 64
+    outputs:
+      - 64
+    semantic_base: select
+    semantic_func:
+    semantic_func_128:
+    semantic_table:
+  - name: eq_5
+    attributes: []
+    inputs:
+      - 5
+      - 5
+    outputs:
+      - 1
+    semantic_base: eq
+    semantic_func:
+    semantic_func_128:
+    semantic_table:
+  - name: not_64
+    attributes: []
+    inputs:
+      - 64
+    outputs:
+      - 64
+    semantic_base: not
+    semantic_func:
+    semantic_func_128:
+    semantic_table:
+  - name: orr_64
+    attributes: []
+    inputs:
+      - 64
+      - 64
+    outputs:
+      - 64
+    semantic_base: orr
+    semantic_func:
+    semantic_func_128:
+    semantic_table:
+snippets:
+  - name: decode_field_5_5
+    seq: |
+      1 32 _t1 = input 0;
+      1 32 _t2 = const 5;
+      1 32 _t3 = op lsr_32 _t1 _t2;
+      1 5 _t4 = op extract_low_32_to_5 _t3;
+      1 = output 0 _t4;
+  - name: decode_field_0_5
+    seq: |
+      1 32 _t1 = input 0;
+      1 5 _t2 = op extract_low_32_to_5 _t1;
+      1 = output 0 _t2;
+  - name: decode_field_16_5
+    seq: |
+      1 32 _t1 = input 0;
+      1 32 _t2 = const 16;
+      1 32 _t3 = op lsr_32 _t1 _t2;
+      1 5 _t4 = op extract_low_32_to_5 _t3;
+      1 = output 0 _t4;
+  - name: encode_16w5_5w5_0w5
+    seq: |
+      1 32 _t1 = dyn_const enc_base;
+      1 5 _t2 = input 0;
+      1 32 _t3 = op extend_zero_5_to_32 _t2;
+      1 32 _t4 = const 16;
+      1 32 _t5 = op lsl_32 _t3 _t4;
+      1 32 _t6 = op orr_32 _t1 _t5;
+      1 5 _t7 = input 1;
+      1 32 _t8 = op extend_zero_5_to_32 _t7;
+      1 32 _t9 = const 5;
+      1 32 _t10 = op lsl_32 _t8 _t9;
+      1 32 _t11 = op orr_32 _t6 _t10;
+      1 5 _t12 = input 2;
+      1 32 _t13 = op extend_zero_5_to_32 _t12;
+      1 32 _t14 = op orr_32 _t11 _t13;
+      1 = output 0 _t14;
+  - name: decode_field_10_5
+    seq: |
+      1 32 _t1 = input 0;
+      1 32 _t2 = const 10;
+      1 32 _t3 = op lsr_32 _t1 _t2;
+      1 5 _t4 = op extract_low_32_to_5 _t3;
+      1 = output 0 _t4;
+  - name: encode_16w5_10w5_5w5_0w5
+    seq: |
+      1 32 _t1 = dyn_const enc_base;
+      1 5 _t2 = input 0;
+      1 32 _t3 = op extend_zero_5_to_32 _t2;
+      1 32 _t4 = const 16;
+      1 32 _t5 = op lsl_32 _t3 _t4;
+      1 32 _t6 = op orr_32 _t1 _t5;
+      1 5 _t7 = input 1;
+      1 32 _t8 = op extend_zero_5_to_32 _t7;
+      1 32 _t9 = const 10;
+      1 32 _t10 = op lsl_32 _t8 _t9;
+      1 32 _t11 = op orr_32 _t6 _t10;
+      1 5 _t12 = input 2;
+      1 32 _t13 = op extend_zero_5_to_32 _t12;
+      1 32 _t14 = const 5;
+      1 32 _t15 = op lsl_32 _t13 _t14;
+      1 32 _t16 = op orr_32 _t11 _t15;
+      1 5 _t17 = input 3;
+      1 32 _t18 = op extend_zero_5_to_32 _t17;
+      1 32 _t19 = op orr_32 _t16 _t18;
+      1 = output 0 _t19;
+instructions:
+  - name: ADD_64_addsub_imm
+    attributes:
+      - cond-setting.no-s
+      - datatype.64
+      - immediate-type.imm12u
+      - instr-class.general
+      - mnemonic.ADD
+    operand_sizes:
+      - 1
+      - 12
+      - 5
+      - 5
+    operand_names:
+      - sh
+      - imm12
+      - Rn
+      - Rd
+    encoding:
+      encoded_size: 32
+      const_encoding_part: 2432696320
+      const_mask: 4286578688
+      decode:
+        - decode_field_22_1
+        - decode_field_10_12
+        - decode_field_5_5
+        - decode_field_0_5
+      encode: encode_22w1_10w12_5w5_0w5
+      constraint_decode: ''
+      constraint_encode: ''
+    semantic: |
+      1 1 _t1 = input 0;
+      1 12 _t2 = input 1;
+      1 5 _t3 = input 2;
+      1 5 _t4 = input 3;
+      1 64 _t5 = read X _t3;
+      1 64 _t6 = op extend_zero_12_to_64 _t2;
+      1 64 _t7 = const 12;
+      1 64 _t8 = op lsl_64 _t6 _t7;
+      1 64 _t9 = op select_64 _t1 _t8 _t6;
+      1 1 _t10 = const 0;
+      1 64 _t11 4 _t12 = op add_with_carry_64 _t5 _t9 _t10;
+      1 = write X _t4 _t11;

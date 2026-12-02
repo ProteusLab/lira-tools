@@ -19,7 +19,23 @@ jobs:
         run: pip install "black==26.10.1"
 
       - name: Check formatting
-        run: black --check lib cpp interpreter utils/adl tools
+        run: black --check lib cpp interpreter lira_adl utils/adl utils/mcp tools
+
+  adl:
+    name: Native ADL and MCP contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the pinned backend and MCP test dependencies
+        run: pip install ".[mcp,test]"
+
+      - name: Run native and stdio integration tests
+        run: pytest -q utils/mcp/tests
 
   test:
     name: Python unit tests

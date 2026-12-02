@@ -1,0 +1,83 @@
+{
+  "status": "passed",
+  "diagnostics": [],
+  "contract_version": 1,
+  "backend_version": "lira-tools-0.1.0",
+  "source_revision": "df368c2ae3030b8545d9ce5f004c7c434eefb4e8",
+  "formats": [
+    "lira-yaml-v1"
+  ],
+  "bases": [
+    {
+      "base_id": "aarch64",
+      "digest": "b223ede2269dd2b197b31b5c990a381403a53bf5498efd796e8e33cf264ba7ab",
+      "source_revision": "df368c2ae3030b8545d9ce5f004c7c434eefb4e8"
+    }
+  ],
+  "topics": [
+    "operations",
+    "operations.not",
+    "operations.neg",
+    "operations.add",
+    "operations.sub",
+    "operations.mul",
+    "operations.and",
+    "operations.orr",
+    "operations.xor",
+    "operations.lsl",
+    "operations.lsr",
+    "operations.asr",
+    "operations.eq",
+    "operations.ne",
+    "operations.slt",
+    "operations.sle",
+    "operations.sgt",
+    "operations.sge",
+    "operations.ult",
+    "operations.ule",
+    "operations.ugt",
+    "operations.uge",
+    "operations.extend_sign",
+    "operations.extend_zero",
+    "operations.extract_low",
+    "operations.select",
+    "operations.popcnt",
+    "operations.ctz",
+    "operations.clz",
+    "operations.reverse",
+    "operations.div_u",
+    "operations.div_s",
+    "operations.rem_u",
+    "operations.rem_s",
+    "operations.ror",
+    "operations.rol",
+    "operations.add_overflow",
+    "operations.sub_overflow",
+    "authoring.integer",
+    "grammar.statement",
+    "effects",
+    "example.integer_saturating_add",
+    "authoring.registers",
+    "authoring.encoding",
+    "environment.pc",
+    "schema.fragment",
+    "example.XUADD64",
+    "example.XBSEL64",
+    "index"
+  ],
+  "capabilities": {
+    "max_text_bytes": 8388608,
+    "max_response_bytes": 262144,
+    "max_artifacts": 8,
+    "max_retained_bytes": 67108864
+  },
+  "guidance": {
+    "workflow": "Use adl_describe to choose a pinned base and adl_open to retain it. Read individual documentation topics as needed.",
+    "output": "Use adl_export for a downloadable YAML resource, or include_text=true to request raw text within the response limit.",
+    "session": "Handles belong to this process. Identical text reuses a handle; adl_artifacts/adl_release manage capacity. Custom encodings are experimental relative to the base, not official Arm allocations."
+  },
+  "examples": {
+    "XUADD64": "example.XUADD64",
+    "XBSEL64": "example.XBSEL64"
+  }
+}
