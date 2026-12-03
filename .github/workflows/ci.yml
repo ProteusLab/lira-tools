@@ -19,7 +19,7 @@ jobs:
         run: pip install "black==26.10.1"
 
       - name: Check formatting
-        run: black --check lib cpp
+        run: black --check lib cpp interpreter
 
   test:
     name: Python unit tests
@@ -32,7 +32,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: pip install "git+https://github.com/ProteusLab/LIRA@v0.1.1#subdirectory=python" jinja2 pytest pytest-cov
+        run: pip install "git+https://github.com/ProteusLab/LIRA@v0.1.1#subdirectory=python" ".[test,z3]"
 
       - name: Run tests with coverage
         run: pytest --cov=cpp --cov-fail-under=90 --cov-report=term-missing cpp/tests interpreter/tests
