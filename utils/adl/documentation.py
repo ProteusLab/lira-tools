@@ -10,6 +10,22 @@ import re
 from lira.arch_ser_yaml import to_serializable
 
 
+ENCODING_WORKFLOW = (
+    "For a new instruction call adl_prepare_encoding with the base, instruction name, "
+    "fixed_bits and operands in semantic input order. Its fragment contains the "
+    "encoding and any missing encoder/decoder snippets. Fill in instructions[0].semantic "
+    "and submit the complete fragment for composition."
+)
+QUERY_REFS = (
+    'Each refs entry needs its own kind and name, e.g. {"kind":"operation","name":"sub_64"}. '
+    "To discover names use kind and name_contains."
+)
+QUERY_SEMANTICS = (
+    "Request fields=['definition'] for native YAML including the semantic body, "
+    "or fields=['execution'] for execution support."
+)
+
+
 def adapt_topics(entries: dict) -> dict:
     """Declare the native-parser adaptation applied to upstream examples."""
     result = deepcopy(entries)
@@ -54,6 +70,10 @@ no authoritative metadata is available. Do not infer XZR/SP roles from width.
 One fragment defines one instruction plus optional snippets and operations.
 Snippets accept name and seq, without an attributes property. Retrieve
 schema.fragment for the schema and example.XUADD64 for a complete fragment.
+
+"""
+        + ENCODING_WORKFLOW
+        + """
 
 The 32-bit const_mask identifies fixed bits; const_encoding_part has no bits
 outside that mask. Variable fields cover exactly its complement without overlap.

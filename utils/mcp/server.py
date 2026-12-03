@@ -9,6 +9,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, ValidationError
 
+from utils.adl import documentation
+
 from . import models
 from .service import BACKEND_VERSION, MAX_FRAGMENTS, MAX_TEXT, AdlError, AdlSession
 
@@ -80,6 +82,15 @@ def make_server(local: AdlSession) -> Any:
                     raise
                 if isinstance(exc.__cause__, ValidationError):
                     diagnostics = _validation_diagnostics(exc.__cause__, arguments)
+                    if name == "adl_query":
+                        for diagnostic in diagnostics:
+                            location = diagnostic["location"]
+                            if re.fullmatch(r"refs\[\d+\]\.kind", location):
+                                diagnostic["message"] += ". " + documentation.QUERY_REFS
+                            elif re.fullmatch(r"fields\[\d+\]", location):
+                                diagnostic["message"] += (
+                                    ". " + documentation.QUERY_SEMANTICS
+                                )
                 elif self._tool_manager.get_tool(name) is None:
                     diagnostics = [
                         {
@@ -134,10 +145,12 @@ def make_server(local: AdlSession) -> Any:
         version=BACKEND_VERSION,
         instructions=(
             "Use the supplied workspace handle directly. Without a handle, discover a base with adl_describe and open it by digest. "
-            "Read adl_query(view='summary') for the bound architecture. Prepare ordered operand fields with adl_prepare_encoding. "
+            "Read adl_query(view='summary') for the bound architecture. "
+            f"{documentation.ENCODING_WORKFLOW} "
             "Read the relevant grammar, effects and operation topics on demand; "
-            "retrieve operations.<primitive_id> for individual details. Use adl_query with exact refs, selected fields "
-            "such as operands, encoding, registers or execution. Use expand_dependencies for referenced helpers. "
+            "retrieve operations.<primitive_id> for individual details. "
+            f"{documentation.QUERY_REFS} {documentation.QUERY_SEMANTICS} "
+            "Use expand_dependencies for referenced helpers. "
             "adl_compose validates atomically; separate validation is optional. Encoding is derived from each fragment; "
             "expected_encoding is an optional assertion. Model validity, encoding checks "
             "and execution support are independent. Composition omits text and execution uses trace_mode=changes by default. "
@@ -290,10 +303,18 @@ def make_server(local: AdlSession) -> Any:
         transitive: bool = True,
         include_definition: bool = False,
         refs: (
-            Annotated[list[models.EntityRef], Field(min_length=1, max_length=200)]
+            Annotated[
+                list[models.EntityRef],
+                Field(
+                    min_length=1, max_length=200, description=documentation.QUERY_REFS
+                ),
+            ]
             | None
         ) = None,
-        fields: list[models.QueryField] | None = None,
+        fields: Annotated[
+            list[models.QueryField], Field(description=documentation.QUERY_SEMANTICS)
+        ]
+        | None = None,
         expand_dependencies: bool = False,
         offset: models.PageOffset = 0,
         limit: models.PageLimit = 50,
@@ -304,7 +325,9 @@ def make_server(local: AdlSession) -> Any:
         """Use view="summary" with an architecture handle to get its digest and counts.
 
         The default entity view finds definitions by name, attributes, signature
-        or helper use. Batch refs and selected fields can include documentation.
+        or helper use. Discover names with kind and name_contains. Each exact
+        refs item includes kind and name. Select definition for native semantic
+        YAML, execution for support diagnostics, or documentation for explanations.
         Use offset and limit for pagination or max_bytes to budget both MCP
         representations while keeping items complete. Resume with architecture,
         cursor and optional max_bytes. Oversized items have exact JSON resources.
@@ -411,7 +434,7 @@ def make_server(local: AdlSession) -> Any:
             Annotated[list[models.ReservationInput], Field(max_length=8)] | None
         ) = None,
     ) -> models.PrepareResponse:
-        """Generate native YAML with an empty semantic body. Fields use semantic input order and least-significant bit offsets."""
+        """Generate the native instruction template and any missing encoder/decoder snippets in fragment. Supply ordered operands with name, lsb and width. Fill in the empty semantic body and compose the whole fragment."""
         return models.result(
             local.adl_prepare_encoding(
                 base,
@@ -467,7 +490,7 @@ def make_server(local: AdlSession) -> Any:
             ),
         ] = False,
     ) -> models.ComposeResponse:
-        """Validate ordered candidates and retain an immutable architecture after all candidates pass."""
+        """Validate ordered candidates and retain an immutable architecture after all candidates pass. Supply fragments=[{"fragment": "<complete native YAML>"}], including the generated snippets from adl_prepare_encoding."""
         return models.result(
             local.adl_compose(
                 base,

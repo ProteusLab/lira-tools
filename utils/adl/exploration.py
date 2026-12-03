@@ -277,10 +277,13 @@ class ArchitectureIndex:
 
     def get(self, ref: Ref, location: str = "target") -> Any:
         if ref not in self.entities:
+            hint = "discover existing names with adl_query(kind=..., name_contains=...)"
+            if ref[0] == "snippet" and ref[1].startswith(("encode_", "decode_field_")):
+                hint = documentation.ENCODING_WORKFLOW
             raise ExplorationError(
                 "reference",
                 location,
-                f"unknown {ref[0]} {ref[1]}; use adl_query to discover definitions",
+                f"unknown {ref[0]} {ref[1]}. {hint}",
             )
         return self.entities[ref]
 
@@ -418,7 +421,10 @@ class ArchitectureIndex:
             raise ExplorationError(
                 "argument",
                 "fields",
-                "unknown selected field; use " + ", ".join(sorted(QUERY_FIELDS)),
+                "Unknown selected field. "
+                + documentation.QUERY_SEMANTICS
+                + " Available fields: "
+                + ", ".join(sorted(QUERY_FIELDS)),
             )
         if type(expand_dependencies) is not bool:
             raise ExplorationError(

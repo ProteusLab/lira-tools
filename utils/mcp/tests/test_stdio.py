@@ -20,6 +20,171 @@ def anyio_backend():
 
 
 @pytest.mark.anyio
+async def test_stdio_recovers_recorded_writer_queries_from_public_guidance():
+    params = StdioServerParameters(
+        command=sys.executable, args=["-m", "utils.mcp.server"]
+    )
+    async with (
+        stdio_client(params) as (read, write),
+        ClientSession(read, write) as client,
+    ):
+        welcome = await client.initialize()
+        assert "adl_prepare_encoding" in welcome.instructions
+        listing = {item.name: item for item in (await client.list_tools()).tools}
+        query = listing["adl_query"]
+        refs = query.input_schema["properties"]["refs"]
+        assert (
+            "kind and name"
+            in next(v for v in refs["anyOf"] if "items" in v)["description"]
+        )
+        assert "semantic" in query.description and "execution" in query.description
+        assert "encoder/decoder" in listing["adl_prepare_encoding"].description
+        assert "complete native YAML" in listing["adl_compose"].description
+        loaded = await client.call_tool("adl_load", {"text": BASE})
+        base = loaded.structured_content["architecture"]["handle"]
+
+        async def lookup(**kwargs):
+            result = await client.call_tool(
+                "adl_query", {"architecture": base, **kwargs}
+            )
+            return result.structured_content
+
+        bad_field = await lookup(
+            kind="instruction",
+            name_contains="UADD",
+            fields=["encoding", "semantic"],
+            limit=10,
+        )
+        diagnostic = bad_field["diagnostics"][0]
+        assert diagnostic["location"] == "fields[1]"
+        assert "fields=['definition']" in diagnostic["message"]
+        assert (
+            await lookup(
+                kind="instruction",
+                name_contains="UADD",
+                fields=["encoding", "definition"],
+                limit=10,
+            )
+        )["status"] == "passed"
+
+        bad_ref = await lookup(kind="operation", refs=[{"name": "sub_64"}])
+        diagnostic = bad_ref["diagnostics"][0]
+        assert diagnostic["location"] == "refs[0].kind"
+        assert '{"kind":"operation","name":"sub_64"}' in diagnostic["message"]
+        encoder = "encode_5w5_10w5_15w6_0w5"
+        ref = {"kind": "snippet", "name": encoder}
+        missing = await lookup(refs=[ref], fields=["signatures"])
+        assert "adl_prepare_encoding" in missing["diagnostics"][0]["message"]
+        draft = await client.call_tool(
+            "adl_prepare_encoding",
+            {
+                "base": base,
+                "instruction": "SUBSH_ASR",
+                "fixed_bits": {
+                    "mask": "0xFFE00000",
+                    "value": "0x00400000",
+                    "width": 32,
+                },
+                "operands": [
+                    {"lsb": 5, "name": "a", "width": 5},
+                    {"lsb": 10, "name": "b", "width": 5},
+                    {"lsb": 15, "name": "k", "width": 6},
+                    {"lsb": 0, "name": "dst", "width": 5},
+                ],
+            },
+        )
+        fragment = draft.structured_content["fragment"]
+        assert f"- name: {encoder}" in fragment
+        composed = await client.call_tool(
+            "adl_compose", {"base": base, "fragments": [{"fragment": fragment}]}
+        )
+        assert composed.structured_content["status"] == "passed", composed
+        candidate = composed.structured_content["architecture"]["handle"]
+        result = await client.call_tool(
+            "adl_query", {"architecture": candidate, "refs": [ref]}
+        )
+        assert result.structured_content["items"][0]["name"] == encoder
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("slot_name", ["sp", "reserved_slot"])
+async def test_stdio_distinguishes_state_slot_names_from_encoded_operands(slot_name):
+    params = StdioServerParameters(
+        command=sys.executable, args=["-m", "utils.mcp.server"]
+    )
+    async with (
+        stdio_client(params) as (read, write),
+        ClientSession(read, write) as client,
+    ):
+        await client.initialize()
+        text = BASE.replace("- name: sp\n", f"- name: {slot_name}\n")
+        base = (await client.call_tool("adl_load", {"text": text})).structured_content[
+            "architecture"
+        ]["handle"]
+        fragment = (Path(__file__).parents[2] / "adl/examples/XUADD64.yaml").read_text()
+        candidate = (
+            await client.call_tool(
+                "adl_compose",
+                {
+                    "base": base,
+                    "fragments": [{"fragment": fragment}],
+                },
+            )
+        ).structured_content["architecture"]["handle"]
+        case = {
+            "id": "zero_operand",
+            "steps": [
+                {"instruction": "XUADD64", "operands": {"Rm": 31, "Rn": 0, "Rd": 0}}
+            ],
+            "expected_trace": [{"instruction": "XUADD64", "changes": {"pc": 4}}],
+        }
+
+        async def check(state_key):
+            result = await client.call_tool(
+                "adl_check_cases",
+                {
+                    "architecture": candidate,
+                    "cases": [
+                        {
+                            **case,
+                            "initial_state": {"registers": {"X": {state_key: 123}}},
+                        },
+                    ],
+                },
+            )
+            return result.structured_content
+
+        rejected = await check("x31")
+        assert rejected["status"] == "failed"
+        diagnostic = rejected["cases"][0]["diagnostics"][0]
+        assert diagnostic["location"].endswith("initial_state.registers.X.x31")
+        assert f"Slot 31 of X is named '{slot_name}'" in diagnostic["message"]
+        assert "operand can still encode the numeric value 31" in diagnostic["message"]
+        assert (await check(slot_name))["status"] == "passed"
+        for key in ("x32", "z31"):
+            diagnostic = (await check(key))["cases"][0]["diagnostics"][0]
+            assert "fields=['registers']" in diagnostic["message"]
+            assert "Slot " not in diagnostic["message"]
+
+        # A numbered register mapped to a different index invalidates the hint.
+        mixed = await client.call_tool(
+            "adl_load", {"text": text.replace("- name: x1\n", "- name: x40\n")}
+        )
+        mixed_result = await client.call_tool(
+            "adl_execute",
+            {
+                "architecture": mixed.structured_content["architecture"]["handle"],
+                "words": [0],
+                "initial_state": {"registers": {"X": {"x31": 1}}},
+            },
+        )
+        diagnostic = mixed_result.structured_content["diagnostics"][0]
+        assert diagnostic["location"] == "initial_state.registers.X.x31"
+        assert "fields=['registers']" in diagnostic["message"]
+        assert "Slot " not in diagnostic["message"]
+
+
+@pytest.mark.anyio
 async def test_stdio_accepts_large_ascii_escaped_yaml(monkeypatch):
     dump_json = JSONRPCRequest.model_dump_json
 

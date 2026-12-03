@@ -5,13 +5,14 @@ from __future__ import annotations
 import hashlib
 import gzip
 import json
+import re
 import secrets
 from dataclasses import dataclass
 from functools import cached_property
 from importlib.resources import files
 from typing import Any
 
-from lira.arch import Arch
+from lira.arch import Arch, RegisterFile
 from lira.arch_ser_yaml import to_serializable
 
 from interpreter import Machine
@@ -117,6 +118,32 @@ def _reservation(
 
 def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _unknown_register(file: RegisterFile, name: object) -> str:
+    """Suggest a physical slot only when the file establishes that numbering."""
+    message = f"unknown register {name}. State keys use declared register names. "
+    lookup = f"Use adl_query(kind='register_file', name={file.name!r}, fields=['registers'])."
+    match = (
+        re.fullmatch(r"(.*\D)(0|[1-9][0-9]*)", name) if isinstance(name, str) else None
+    )
+    if not match:
+        return message + lookup
+    prefix, digits = match.groups()
+    if len(digits) > len(str(len(file.regs))) or int(digits) >= len(file.regs):
+        return message + lookup
+    slot = int(digits)
+    numbered = [
+        (i, reg.name)
+        for i, reg in enumerate(file.regs)
+        if reg.name.startswith(prefix) and reg.name[len(prefix) :].isdecimal()
+    ]
+    if len(numbered) < 2 or any(label != f"{prefix}{i}" for i, label in numbered):
+        return message + lookup
+    return (
+        f"{message}Slot {slot} of {file.name} is named {file.regs[slot].name!r}. "
+        f"An instruction operand can still encode the numeric value {slot}."
+    )
 
 
 def _number(value: Any, label: str) -> int:
@@ -417,9 +444,14 @@ class AdlSession:
                 ],
             },
             guidance={
-                "workflow": "Use a supplied base handle directly, or discover and open a pinned base. Query view=summary for the selected architecture. Read individual documentation topics as needed. Prepare ordered fields with adl_prepare_encoding, fill in semantics, compose, then compare expected state with adl_check_cases. Separate validation is optional.",
+                "workflow": "Use a supplied base handle directly, or discover and open a pinned base. Query view=summary for the selected architecture. "
+                + documentation.ENCODING_WORKFLOW
+                + " Compare expected state with adl_check_cases.",
                 "fragment": "One instruction per fragment; instructions, snippets and operations only. Retrieve schema.fragment and example.XUADD64. Encoding is derived; expected_encoding is an optional assertion. Legacy reservation is accepted.",
-                "retrieval": "Use adl_describe(topic='index') to navigate topics. adl_query accepts exact refs, selected fields including documentation, and expand_dependencies. Query, dependencies and explain_call accept max_bytes and opaque cursor continuation; each keeps complete items and offers exact JSON result resources. adl_inspect includes documented operand interpretations; null means unavailable.",
+                "retrieval": documentation.QUERY_REFS
+                + " "
+                + documentation.QUERY_SEMANTICS
+                + " Use adl_describe(topic='index') to navigate topics. adl_query supports documentation and expand_dependencies. Query, dependencies and explain_call accept max_bytes and opaque cursor continuation; each keeps complete items and offers exact JSON result resources. adl_inspect includes documented operand interpretations; null means unavailable.",
                 "output": "Composition omits text and execution returns changes by default. Use adl_export for a downloadable YAML resource, or include_text=true for deliberate raw text within the fixed response limit. Oversized responses report their size and a retrieval path.",
                 "execution": "Words execute in supplied order in a fresh machine. PC writes change state, not the next word. Only completed steps appear after failure. Execution support is independent of model validity; encoding sampling is evidence, not a proof.",
                 "state": "initial_state and expected_trace[].changes use {registers: {X: {x0: '0x1'}}, pc: '0x0'}. Omitted initial values start at zero. Each step lists the new values of exactly the registers and pc that changed. Discover register names using query or inspect.",
@@ -1803,7 +1835,7 @@ class AdlSession:
                     raise AdlError(
                         "state",
                         f"{location}.{regname}",
-                        f"unknown register {regname}; use adl_query with fields=['registers']",
+                        _unknown_register(rf, regname),
                     )
                 value = _value(raw, f"{location}.{regname}", rf.reg_size.lanes_base)
                 parsed["registers"][name][regname] = value
