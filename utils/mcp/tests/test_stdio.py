@@ -117,6 +117,13 @@ async def test_stdio_distinguishes_state_slot_names_from_encoded_operands(slot_n
         ClientSession(read, write) as client,
     ):
         await client.initialize()
+        tools = {item.name: item for item in (await client.list_tools()).tools}
+        case_schema = tools["adl_check_cases"].input_schema["properties"]["cases"]
+        guidance = case_schema["description"]
+        assert "fields=['definition']" in guidance
+        assert "matching base instruction" in guidance
+        described = await client.call_tool("adl_describe", {})
+        assert described.structured_content["guidance"]["state"].endswith(guidance)
         text = BASE.replace("- name: sp\n", f"- name: {slot_name}\n")
         base = (await client.call_tool("adl_load", {"text": text})).structured_content[
             "architecture"
@@ -160,6 +167,20 @@ async def test_stdio_distinguishes_state_slot_names_from_encoded_operands(slot_n
         assert diagnostic["location"].endswith("initial_state.registers.X.x31")
         assert f"Slot 31 of X is named '{slot_name}'" in diagnostic["message"]
         assert "operand can still encode the numeric value 31" in diagnostic["message"]
+        assert diagnostic["message"].endswith(guidance)
+        queried = (
+            await client.call_tool(
+                "adl_query",
+                {
+                    "architecture": candidate,
+                    "kind": "instruction",
+                    "name": "XUADD64",
+                    "fields": ["definition"],
+                },
+            )
+        ).structured_content
+        assert queried["status"] == "passed"
+        assert "1 64 am = op select_64 zm zero vm;" in queried["items"][0]["definition"]
         assert (await check(slot_name))["status"] == "passed"
         for key in ("x32", "z31"):
             diagnostic = (await check(key))["cases"][0]["diagnostics"][0]

@@ -25,6 +25,12 @@ QUERY_SEMANTICS = (
     "or fields=['execution'] for execution support."
 )
 
+REGISTER_OPERANDS = (
+    "State keys name physical registers. For a special register operand, inspect a matching base "
+    "instruction with adl_query(kind='instruction', name=..., fields=['definition']). Check how each "
+    "source is read and each destination is written, including zero reads or discarded writes."
+)
+
 
 def adapt_topics(entries: dict) -> dict:
     """Declare the native-parser adaptation applied to upstream examples."""

@@ -505,9 +505,14 @@ def make_server(local: AdlSession) -> Any:
     @server.tool(annotations=read, structured_output=True)
     async def adl_check_cases(
         architecture: models.Handle,
-        cases: Annotated[list[models.CaseInput], Field(min_length=1, max_length=64)],
+        cases: Annotated[
+            list[models.CaseInput],
+            Field(
+                min_length=1, max_length=64, description=documentation.REGISTER_OPERANDS
+            ),
+        ],
     ) -> models.CasesResponse:
-        """Check up to 64 steps across independent cases. Supply expected_trace[].changes for exact per-step changes. Return a decoded trace on success or the first mismatch per case."""
+        """Check up to 64 steps across independent cases. Supply expected_trace[].changes for exact per-step changes. Check special register operands against a matching base instruction with nonzero physical state. Return a decoded trace on success or the first mismatch per case."""
         return models.result(
             local.adl_check_cases(
                 architecture, [case.model_dump(exclude_unset=True) for case in cases]

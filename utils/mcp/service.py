@@ -142,7 +142,8 @@ def _unknown_register(file: RegisterFile, name: object) -> str:
         return message + lookup
     return (
         f"{message}Slot {slot} of {file.name} is named {file.regs[slot].name!r}. "
-        f"An instruction operand can still encode the numeric value {slot}."
+        f"An instruction operand can still encode the numeric value {slot}. "
+        + documentation.REGISTER_OPERANDS
     )
 
 
@@ -454,7 +455,8 @@ class AdlSession:
                 + " Use adl_describe(topic='index') to navigate topics. adl_query supports documentation and expand_dependencies. Query, dependencies and explain_call accept max_bytes and opaque cursor continuation; each keeps complete items and offers exact JSON result resources. adl_inspect includes documented operand interpretations; null means unavailable.",
                 "output": "Composition omits text and execution returns changes by default. Use adl_export for a downloadable YAML resource, or include_text=true for deliberate raw text within the fixed response limit. Oversized responses report their size and a retrieval path.",
                 "execution": "Words execute in supplied order in a fresh machine. PC writes change state, not the next word. Only completed steps appear after failure. Execution support is independent of model validity; encoding sampling is evidence, not a proof.",
-                "state": "initial_state and expected_trace[].changes use {registers: {X: {x0: '0x1'}}, pc: '0x0'}. Omitted initial values start at zero. Each step lists the new values of exactly the registers and pc that changed. Discover register names using query or inspect.",
+                "state": "initial_state and expected_trace[].changes use {registers: {X: {x0: '0x1'}}, pc: '0x0'}. Omitted initial values start at zero. Each step lists the new values of exactly the registers and pc that changed. Discover register names using query or inspect. "
+                + documentation.REGISTER_OPERANDS,
                 "session": "Handles belong to this process. Identical text reuses a handle; adl_artifacts/adl_release manage capacity. Custom encodings are experimental relative to the base, not official Arm allocations.",
             },
             examples={"XUADD64": "example.XUADD64", "XBSEL64": "example.XBSEL64"},
