@@ -13,6 +13,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+z3 = ["z3-solver"]
 test = [
     "pytest",
     "pytest-cov",
