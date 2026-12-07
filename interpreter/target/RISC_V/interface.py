@@ -1,0 +1,16 @@
+# interpreter/target/RISC_V/interface.py
+
+from lib.interface import interface_serves
+
+from interpreter.interface import GetPC, ReadMem, SetPC, SysCall, WriteMem
+
+# Protea ADL bindings
+interface_serves("readMem8")(ReadMem)
+interface_serves("readMem16")(ReadMem)
+interface_serves("readMem32")(ReadMem)
+interface_serves("writeMem8")(WriteMem)
+interface_serves("writeMem16")(WriteMem)
+interface_serves("writeMem32")(WriteMem)
+interface_serves("sysCall")(SysCall)
+interface_serves("getPC")(GetPC)
+interface_serves("setPC")(SetPC)

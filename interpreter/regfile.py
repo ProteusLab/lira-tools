@@ -1,7 +1,9 @@
-# lira-simgen-lib/interpreter/regfile.py
+# interpreter/regfile.py
 
-# Interpreter CPU-state register-file model
+# Interpreter CPU-state register-file models
 
+from lib.operand import Variable
+from lib.regfile import Register
 from lib.regfile import IRegFile
 
 from cpp.types import OperandType
@@ -9,34 +11,38 @@ from cpp.types import OperandType
 
 class RegFile(IRegFile):
     @property
-    def set_guard(self) -> str:
+    def read_guard(self) -> str:
         return ""
 
     @property
-    def get_guard(self) -> str:
+    def write_guard(self) -> str:
         return ""
 
     @property
     def definition(self) -> str:
         rf = self.rf
         ctype = OperandType.gen(rf.reg_size.lanes_base)
-        if len(rf.regs) == 1:
-            return f"""{ctype} m_{rf.regs[0].name};"""
-
         return f"""
 std::array<{ctype}, {len(rf.regs)}> m_{rf.name}{{}};
 
-// Set register function for {rf.name}
+// Write register function for {rf.name}
 template<std::integral T>
-void set{rf.name}(const std::size_t reg, const T value) {{
-    {self.set_guard}
+void {self.write_port}(const std::size_t reg, const T value) {{
+    {self.write_guard}
     m_{rf.name}[reg] = value;
 }}
 
 // Read register function for {rf.name}
 template<std::integral T>
-T get{rf.name}(const std::size_t reg) const {{
-    {self.get_guard}
+T {self.read_port}(const std::size_t reg) const {{
+    {self.read_guard}
     return static_cast<T>(m_{rf.name}[reg]);
 }}
 """
+
+    def read(self, reg: Register) -> str:
+        t = OperandType.gen(reg.width)
+        return f"{self.read_port}<{t}>({reg})"
+
+    def write(self, reg: Register, value: Variable) -> str:
+        return f"{self.write_port}({reg}, {value})"

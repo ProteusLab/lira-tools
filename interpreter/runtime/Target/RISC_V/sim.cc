@@ -1,6 +1,6 @@
-#include "hart.hh"
-#include "memory.hh"
 #include "execute.hh"
+#include "machine.hh"
+#include "memory.hh"
 #include "riscv_elf_loader.hh"
 
 #include <CLI/CLI.hpp>
@@ -32,30 +32,27 @@ int main(int argc, const char *argv[]) try {
 
   CLI11_PARSE(app, argc, argv);
 
-  auto hart = [&] {
-    prot::elf_loader::RiscvElfLoader loader{elfPath};
+  prot::elf_loader::RiscvElfLoader loader{elfPath};
 
-    std::unique_ptr<prot::engine::ExecEngine> engine =
-        std::make_unique<prot::engine::Interpreter>();
+  std::unique_ptr<prot::engine::ExecEngine> engine =
+      std::make_unique<prot::engine::Interpreter>();
 
-    prot::hart::Hart hart{prot::memory::makePlain(4ULL << 30U),
-                          std::move(engine)};
-    hart.load(loader);
-    hart.setRegister(kSPRegister, stackTop);
-    return hart;
-  }();
+  prot::machine::Machine machine{prot::memory::makePlain(4ULL << 30U),
+                                 std::move(engine)};
+  machine.load(loader);
+  machine.getPrimaryCore().getPrimaryHart().setXRegs(kSPRegister, stackTop);
 
   auto start = std::chrono::high_resolution_clock::now();
-  hart.run();
+  machine.run();
   auto end = std::chrono::high_resolution_clock::now();
   std::chrono::duration<double> duration = end - start;
 
-  fmt::println("icount: {}", hart.getIcount());
+  fmt::println("icount: {}", machine.getIcount());
   fmt::println("time: {} s", duration.count());
   fmt::println("MIPS: {:.2f}",
-               hart.getIcount() / (duration.count() * 1'000'000));
+               machine.getIcount() / (duration.count() * 1'000'000));
 
-  return propagateExit ? hart.getExitCode() : EXIT_SUCCESS;
+  return propagateExit ? machine.getExitCode() : EXIT_SUCCESS;
 } catch (const std::exception &ex) {
   fmt::println(std::cerr, "Caught exception of type {}: {}", typeid(ex).name(),
                ex.what());

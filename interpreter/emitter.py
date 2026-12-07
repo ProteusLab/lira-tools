@@ -1,65 +1,129 @@
-# lira-simgen-lib/interpreter/emitter.py
+# interpreter/emitter.py
+# Interpreter code emission: the execution-technology context and the artifacts.
 
 from pathlib import Path
-from typing import List, Set, Tuple
+from typing import Dict
 
 import cpp.base_ops
-import cpp.nodes  # noqa: F401  (registers the node renderers)
+import cpp.nodes
 
-from lib.instruction import Instruction
-from lib.nodes import EnvExec, render_nodes
+from cpp.context import BaseContext, context, emit
+from cpp.emitter import BaseEmitter
+from cpp.func import Func
+from cpp.isa import IsaEmitter
+from cpp.nodes import decl
 from cpp.types import OperandType
+from lib.nodes import EnvCall, ReadReg, WriteReg
+from lira.arch import Register
+from lira.ir_std import StmtKind
+
+from interpreter.interface import CpuInterface, MemInterface
 
 
-class InterpEmitter:
-    def __init__(self, config):
-        self.cfg = config
+class PC:
+    def __init__(self, reg: Register):
+        self.reg = reg
 
-    def _terminators(self, insts: List[Instruction]) -> Set[str]:
-        terminators = set()
-        for inst in insts:
-            for node in inst.sem:
-                if isinstance(node, EnvExec) and node.interface.is_terminator:
-                    terminators.add(inst.name)
-                    break
+    @property
+    def name(self) -> str:
+        return self.reg.name
 
-        return terminators
+    @property
+    def width(self) -> int:
+        return self.reg.width.lanes_base
 
-    def execute(self, insts: List[Instruction]) -> Tuple[str, str]:
-        bodies = {inst.name: render_nodes(inst.sem) for inst in insts}
-        operand_types = {
-            inst.name: [OperandType.gen(op.width) for op in inst.regs] for inst in insts
-        }
-        exec_hh = self.cfg.templates.render(Path(f"{self.cfg.execute_hh}.jinja"))
-        exec_cc = self.cfg.templates.render(
-            Path(f"{self.cfg.execute_cc}.jinja"),
-            insts=insts,
-            bodies=bodies,
-            operand_types=operand_types,
-            terminators=self._terminators(insts),
-            m_cpu=self.cfg.M_CPU,
-            m_mem=self.cfg.M_MEM,
-        )
-        return exec_hh, exec_cc
+    @property
+    def read_port(self) -> str:
+        return f"get{self.name}"
 
-    def cpu_state(self, arch, interfaces, reg_files) -> Tuple[str, str]:
-        from interpreter.interface import CpuInterface
+    @property
+    def write_port(self) -> str:
+        return f"set{self.name}"
 
-        rf_code = "\n".join(reg_files[rf.name].definition for rf in arch.register_files)
+    @property
+    def definition(self) -> str:
+        ctype = OperandType.gen(self.width)
+        return f"""{ctype} m_{self.name}{{0}};
+                   {ctype} {self.read_port}() const {{ return m_{self.name}; }}
+                   void {self.write_port}({ctype} value) {{ m_{self.name} = value; }}"""
+
+
+@context("Interpreter")
+class InterpContext(BaseContext):
+    @property
+    def param(self) -> str:
+        return ""
+
+    @emit(StmtKind.ENV)
+    def env(self, node: EnvCall) -> str:
+        call = node.interface(node.inputs, node.out)
+        if isinstance(node.interface, MemInterface):
+            access = "m_mem->"
+        else:
+            access = "m_hart->"
+
+        if node.out is not None:
+            return f"""{decl(node.out)}
+{node.out} = {access}{call};"""
+
+        return f"{access}{call};"
+
+    @emit(StmtKind.READ)
+    def read(self, node: ReadReg) -> str:
+        return f"""{decl(node.var)}
+{node.var} = m_hart->{node.reg.read()};"""
+
+    @emit(StmtKind.WRITE)
+    def write(self, node: WriteReg) -> str:
+        return f"m_hart->{node.reg.write(node.value)};"
+
+
+class InterpEmitter(BaseEmitter):
+    def __init__(self, driver):
+        super().__init__(driver, Path(__file__).parent / "templates")
+
+    def artifacts(self) -> Dict[Path, str]:
+        ctx = InterpContext()
+        ctx.pc = PC(self._driver.arch.pc) if self._driver.arch.pc is not None else None
+
+        if ctx.pc is None:
+            raise ValueError("no PC model registered for the architecture")
+
+        execs = dict()
+
+        for inst in self._driver.insts:
+            execs[inst.semantic] = Func.from_snippet(
+                self._driver.index.snippet[inst.semantic],
+                self._driver.index,
+                params=inst.operands,
+                ctx=ctx,
+                interfaces=self._driver.interfaces,
+                reg_files=self._driver.reg_files,
+            )
+
+        definitions = [model.definition for model in self._driver.reg_files.values()]
+        definitions.append(ctx.pc.definition)
+        rf_code = "\n".join(definitions)
+
         decls = [
             interface.declaration
-            for interface in interfaces
+            for interface in self._driver.interfaces
             if isinstance(interface, CpuInterface)
         ]
-        defs = "\n\n".join(
-            interface.definition
-            for interface in interfaces
-            if isinstance(interface, CpuInterface) and interface.definition
-        )
-        cpu_hh = self.cfg.templates.render(
-            Path(f"{self.cfg.cpu_state_hh}.jinja"), rf_code=rf_code, decls=decls
-        )
-        cpu_cc = self.cfg.templates.render(
-            Path(f"{self.cfg.cpu_state_cc}.jinja"), defs=defs
-        )
-        return cpu_hh, cpu_cc
+
+        return {
+            **IsaEmitter(self._driver).artifacts(),
+            Path("execute.hh"): self._templates.render(
+                name=Path("execute.hh.jinja"),
+                insts=self._driver.insts,
+                funcs=execs,
+            ),
+            Path("execute.cc"): self._templates.render(
+                name=Path("execute.cc.jinja"),
+                insts=self._driver.insts,
+                funcs=execs,
+            ),
+            Path("hart.hh"): self._templates.render(
+                name=Path("hart.hh.jinja"), rf_code=rf_code, decls=decls
+            ),
+        }
