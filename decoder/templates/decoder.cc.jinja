@@ -19,9 +19,9 @@ std::optional<Instruction> decode(const Word machInst) {
 {% if not loop.first %}
 
 {% endif %}
-{% set encoding = inst.insn.encoding %}
+{% set encoding = inst.base.encoding %}
   if ({{ constraints[inst.constraint_decode](ctx.initializer(encoding), mach) }}) {
-{%- for name in inst.insn.encoding.decode %}
+{%- for name in inst.decode_snippet %}
     {{ isa.operand(loop.index0) }} = {{ decodes[name](mach) }};
 {%- endfor %}
     insn.m_opc = Opcode::k{{ inst.name }};

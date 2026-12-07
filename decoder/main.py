@@ -8,7 +8,7 @@ from pathlib import Path
 import cpp.base_ops
 from cpp.context import BaseContext, context, emit
 from cpp.func import snippet_funcs
-from cpp.isa import Isa, IsaEmitter
+from cpp.isa import IsaEmitter
 from lib.driver import Driver
 from lib.operand import Variable
 from lib.target import import_target_modules
@@ -62,7 +62,7 @@ def main() -> None:
 
     decodes = snippet_funcs(
         driver.index,
-        (name for inst in driver.insts for name in inst.insn.encoding.decode),
+        (name for inst in driver.insts for name in inst.decode_snippet),
     )
     constraints = snippet_funcs(
         driver.index, (inst.constraint_decode for inst in driver.insts), ctx=ctx
@@ -70,12 +70,14 @@ def main() -> None:
 
     funcs = {**decodes, **constraints}
 
+    isa_emitter = IsaEmitter(driver)
+
     artifacts = {
-        **IsaEmitter(driver).artifacts(),
+        **isa_emitter.artifacts(),
         Path("decoder.hh"): templates.render(name=Path("decoder.hh.jinja")),
         Path("decoder.cc"): templates.render(
             name=Path("decoder.cc.jinja"),
-            isa=Isa,
+            isa=isa_emitter,
             decodes=decodes,
             constraints=constraints,
             funcs=funcs,
