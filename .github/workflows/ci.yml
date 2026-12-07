@@ -63,9 +63,6 @@ jobs:
       - name: Verify the generated IR
         run: python3 utils/protea2lira/check_ir.py --ir-path build/lira_ir/RISC_V.yaml
 
-
-
-
   decoder:
     name: Decoder generation and build
 
@@ -81,8 +78,6 @@ jobs:
         with:
           ruby-version: "3.4"
 
-
-
       - name: Install Python dependencies
         run: pip install ruamel.yaml jinja2
 
@@ -94,7 +89,6 @@ jobs:
 
       - name: Build decoder
         run: cmake --build build --target build-decoder
-
 
   encoder:
     name: Encoder generation and build
@@ -111,11 +105,8 @@ jobs:
         with:
           ruby-version: "3.4"
 
-
-
       - name: Install Python dependencies
         run: pip install ruamel.yaml jinja2
-
 
       - name: Configure
         run: cmake -B build -DARCH_TARGET=RISC_V -DARCH_SOURCE=Protea
