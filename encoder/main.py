@@ -9,7 +9,7 @@ import cpp.base_ops
 
 from cpp.context import BaseContext, context, emit
 from cpp.func import snippet_funcs
-from cpp.isa import Isa, IsaEmitter
+from cpp.isa import IsaEmitter
 from lib.driver import Driver
 from lib.operand import Variable
 from lib.target import import_target_modules
@@ -59,12 +59,14 @@ def main() -> None:
         ctx=ctx,
     )
 
+    isa_emitter = IsaEmitter(driver)
+
     artifacts = {
-        **IsaEmitter(driver).artifacts(),
+        **isa_emitter.artifacts(),
         Path("encoder.hh"): templates.render(name=Path("encoder.hh.jinja")),
         Path("encoder.cc"): templates.render(
             name=Path("encoder.cc.jinja"),
-            isa=Isa,
+            isa=isa_emitter,
             encodes=encodes,
             insts=driver.insts,
             ctx=ctx,

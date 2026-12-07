@@ -16,7 +16,7 @@ namespace {
 prot::isa::Word encode(const prot::isa::Instruction& insn) {
   switch (insn.m_opc) {
 {% for inst in insts %}
-{% set encoding = inst.insn.encoding %}
+{% set encoding = inst.base.encoding %}
 {% set args = [ctx.initializer(encoding)] %}
 {% for i in range(inst.operand_names | length) %}
 {% if args.append(isa.operand(i)) %}{% endif %}
