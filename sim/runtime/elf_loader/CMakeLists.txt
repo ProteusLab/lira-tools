@@ -1,4 +1,4 @@
-# cpu_sim/runtime/elf_loader/CMakeLists.txt
+# sim/runtime/elf_loader/CMakeLists.txt
 
 CPMAddPackage(
   NAME elfio

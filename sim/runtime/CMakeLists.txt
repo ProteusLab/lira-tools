@@ -1,4 +1,4 @@
-# cpu_sim/runtime/CMakeLists.txt
+# sim/runtime/CMakeLists.txt
 
 add_subdirectory(memory)
 add_subdirectory(elf_loader)

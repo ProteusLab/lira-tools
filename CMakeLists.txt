@@ -21,7 +21,7 @@ if(ARCH_TARGET STREQUAL "")
 endif()
 
 # Shared build output layout.
-set(INTERP_OUT_DIR "${CMAKE_BINARY_DIR}/cpu_sim/interpreter"
+set(INTERP_OUT_DIR "${CMAKE_BINARY_DIR}/sim/interpreter"
     CACHE PATH "Directory for the generated interpreter sources and binary")
 
 set(LIRA_IR_DIR "${CMAKE_BINARY_DIR}/lira_ir"
@@ -61,8 +61,8 @@ file(GLOB_RECURSE GENERATOR_DEPS CONFIGURE_DEPENDS
   "${CMAKE_SOURCE_DIR}/decoder/*.jinja"
   "${CMAKE_SOURCE_DIR}/encoder/*.py"
   "${CMAKE_SOURCE_DIR}/encoder/*.jinja"
-  "${CMAKE_SOURCE_DIR}/cpu_sim/interpreter/*.py"
-  "${CMAKE_SOURCE_DIR}/cpu_sim/interpreter/*.jinja"
+  "${CMAKE_SOURCE_DIR}/sim/interpreter/*.py"
+  "${CMAKE_SOURCE_DIR}/sim/interpreter/*.jinja"
 )
 
 include(cmake/lira_tool.cmake)

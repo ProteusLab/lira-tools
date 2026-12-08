@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cpu_sim/interpreter/run_tests.py
+# sim/interpreter/run_tests.py
 """Run the riscv-tests binaries through the interpreter, printing passed/failed."""
 
 import argparse

@@ -8,8 +8,8 @@ LIRA-driven toolchain generator framework
 - [cpp](cpp/) — shared C++ renderers and code generators.
 - [decoder](decoder/) — instruction decoder code generation.
 - [encoder](encoder/) — instruction encoder code generation.
-- [cpu_sim/interpreter](cpu_sim/interpreter) — C++ CPU interpreter consumer.
-- [cpu_sim/runtime](cpu_sim/runtime/) -- C++ CPU simulation runtime.
+- [sim/interpreter](sim/interpreter) — C++ CPU interpreter consumer.
+- [sim/runtime](sim/runtime/) -- C++ CPU simulation runtime.
 - [Converter protea2lira](utils/protea2lira) — native Protea IR (PIR) → LIRA IR converter
 
 ## Configure and build

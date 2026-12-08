@@ -1,4 +1,4 @@
-# cpu_sim/runtime/exec_engine/CMakeLists.txt
+# sim/runtime/exec_engine/CMakeLists.txt
 
 CPMAddPackage(
   NAME fmt

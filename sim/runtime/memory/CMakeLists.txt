@@ -1,4 +1,4 @@
-# cpu_sim/runtime/memory/CMakeLists.txt
+# sim/runtime/memory/CMakeLists.txt
 
 add_library(memory STATIC memory.cc)
 

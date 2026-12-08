@@ -1,4 +1,4 @@
-# cpu_sim/interpreter/CMakeLists.txt
+# sim/interpreter/CMakeLists.txt
 
 set(INTERPRETER_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 

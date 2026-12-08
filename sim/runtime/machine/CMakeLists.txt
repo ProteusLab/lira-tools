@@ -1,4 +1,4 @@
-# cpu_sim/runtime/machine/CMakeLists.txt
+# sim/runtime/machine/CMakeLists.txt
 
 add_library(machine STATIC machine.cc)
 

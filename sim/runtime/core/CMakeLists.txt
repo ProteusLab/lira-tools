@@ -1,4 +1,4 @@
-# cpu_sim/runtime/core/CMakeLists.txt
+# sim/runtime/core/CMakeLists.txt
 
 add_library(core STATIC core.cc)
 
