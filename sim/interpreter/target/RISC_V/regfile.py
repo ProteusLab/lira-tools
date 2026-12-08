@@ -3,7 +3,7 @@
 from lib.attributes import RegAttr, has_reg_attr
 from lib.regfile import regfile_serves
 
-from cpu_sim.interpreter.regfile import RegFile
+from sim.interpreter.regfile import RegFile
 
 
 @regfile_serves("XRegs")
