@@ -17,12 +17,16 @@ from lib.nodes import EnvCall, ReadReg, WriteReg
 from lira.arch import Register
 from lira.ir_std import StmtKind
 
-from interpreter.interface import CpuInterface, MemInterface
+from interpreter.interface import CpuInterface, GetPC, MemInterface, SetPC
 
 
 class PC:
-    def __init__(self, reg: Register):
+    def __init__(self, reg: Register, interfaces):
         self.reg = reg
+        self.read_pc = interfaces["getPC"]
+        self.write_pc = interfaces["setPC"]
+        assert isinstance(self.read_pc, GetPC)
+        assert isinstance(self.write_pc, SetPC)
 
     @property
     def name(self) -> str:
@@ -32,20 +36,18 @@ class PC:
     def width(self) -> int:
         return self.reg.width.lanes_base
 
-    @property
-    def read_port(self) -> str:
-        return f"get{self.name}"
+    def read(self) -> str:
+        return self.read_pc()
 
-    @property
-    def write_port(self) -> str:
-        return f"set{self.name}"
+    def write(self, value) -> str:
+        return self.write_pc(value)
 
     @property
     def definition(self) -> str:
         ctype = OperandType.gen(self.width)
         return f"""{ctype} m_{self.name}{{0}};
-                   {ctype} {self.read_port}() const {{ return m_{self.name}; }}
-                   void {self.write_port}({ctype} value) {{ m_{self.name} = value; }}"""
+{self.read_pc.definition}
+{self.write_pc.definition}"""
 
 
 @context("Interpreter")
@@ -53,6 +55,15 @@ class InterpContext(BaseContext):
     @property
     def param(self) -> str:
         return ""
+
+    @emit(StmtKind.ENV, "getPC")
+    def read_pc(self, node: EnvCall) -> str:
+        return f"""{decl(node.out)}
+{node.out} = m_hart->{self.pc.read()};"""
+
+    @emit(StmtKind.ENV, "setPC")
+    def write_pc(self, node: EnvCall) -> str:
+        return f"m_hart->{self.pc.write(node.inputs[0])};"
 
     @emit(StmtKind.ENV)
     def env(self, node: EnvCall) -> str:
@@ -84,7 +95,7 @@ class InterpEmitter(BaseEmitter):
 
     def artifacts(self) -> Dict[Path, str]:
         ctx = InterpContext()
-        ctx.pc = PC(self._driver.arch.pc) if self._driver.arch.pc is not None else None
+        ctx.pc = PC(self._driver.arch.pc, self._driver.interfaces)
 
         if ctx.pc is None:
             raise ValueError("no PC model registered for the architecture")
@@ -108,7 +119,7 @@ class InterpEmitter(BaseEmitter):
         decls = [
             interface.declaration
             for interface in self._driver.interfaces
-            if isinstance(interface, CpuInterface)
+            if isinstance(interface, CpuInterface) and interface.declaration
         ]
 
         return {

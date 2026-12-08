@@ -37,27 +37,35 @@ class WriteMem(MemInterface):
 
 
 class GetPC(CpuInterface):
-    def __call__(self, inputs: List[Variable], out: Optional[Variable] = None) -> str:
+    def __init__(self, func, pc=None):
+        super().__init__(func)
+        self.pc = pc
+
+    def __call__(self) -> str:
         return f"{self.name}()"
 
     @property
-    def declaration(self) -> str:
-        t = OperandType.gen(self.outputs[0])
-        return f"{t} {self.name}() const;"
+    def definition(self) -> str:
+        t = OperandType.gen(self.pc.width.lanes_base)
+        return f"{t} {self.name}() const {{ return m_{self.pc.name}; }}"
 
 
 class SetPC(CpuInterface):
-    def __call__(self, inputs: List[Variable], out: Optional[Variable] = None) -> str:
-        return f"{self.name}({inputs[0]})"
+    def __init__(self, func, pc=None):
+        super().__init__(func)
+        self.pc = pc
+
+    def __call__(self, value: Variable) -> str:
+        return f"{self.name}({value})"
 
     @property
     def is_terminator(self) -> bool:
         return True
 
     @property
-    def declaration(self) -> str:
-        t = OperandType.gen(self.inputs[0])
-        return f"void {self.name}(const {t} value);"
+    def definition(self) -> str:
+        t = OperandType.gen(self.pc.width.lanes_base)
+        return f"void {self.name}(const {t} value) {{ m_{self.pc.name} = value; }}"
 
 
 class SysCall(CpuInterface):

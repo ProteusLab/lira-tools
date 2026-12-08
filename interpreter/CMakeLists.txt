@@ -17,31 +17,32 @@ file(GLOB TARGET_SOURCES CONFIGURE_DEPENDS
   "${INTERPRETER_SOURCE_DIR}/runtime/Target/${ARCH_TARGET}/*.cc"
 )
 
-add_executable(sim
+add_executable(interp
   ${INTERP_OUT_DIR}/execute.cc
   ${TARGET_SOURCES}
 )
-set_target_properties(sim PROPERTIES
-  OUTPUT_NAME sim
+set_target_properties(interp PROPERTIES
+  OUTPUT_NAME interpreter
   RUNTIME_OUTPUT_DIRECTORY "${INTERP_OUT_DIR}")
 
-target_include_directories(sim PRIVATE
+target_include_directories(interp PRIVATE
   ${INTERP_OUT_DIR}
   ${INTERPRETER_SOURCE_DIR}/runtime/Target/${ARCH_TARGET}
 )
 
-target_link_libraries(sim PRIVATE
+target_link_libraries(interp PRIVATE
   machine
   core
   exec_engine
   elf_loader
   memory
   base_ops
+  elfio
   CLI11
   fmt
 )
-target_compile_features(sim PRIVATE cxx_std_20)
+target_compile_features(interp PRIVATE cxx_std_20)
 
-add_dependencies(sim gen-interp gen-base_ops gen-ir)
+add_dependencies(interp gen-interp gen-base_ops gen-ir)
 
-add_custom_target(build-sim DEPENDS sim)
+add_custom_target(build-interp DEPENDS interp)
