@@ -4,7 +4,7 @@ import pytest
 
 from lira.arch import EnvironmentFunction
 from lira.ir_builder import SnippetBuilder
-from lira.ir_ops import Add, AddOverflow
+from lira.ir_ops import Add, AddSOverflow
 
 from cpp.func import Func
 from cpp.types import OperandType
@@ -51,7 +51,7 @@ def test_from_op():
 
 def test_from_op_missing_body():
     with pytest.raises(ValueError):
-        Func.from_op(AddOverflow(32))
+        Func.from_op(AddSOverflow(32))
 
 
 def test_from_env():
