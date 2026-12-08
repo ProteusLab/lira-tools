@@ -1,6 +1,6 @@
 # lira-simgen-lib/interpreter/target/RISC_V/__init__.py
 
-from interpreter.target.RISC_V import interface, regfile
+from cpu_sim.interpreter.target.RISC_V import interface, regfile
 from cpp.target.RISC_V import base_ops
 
 MODULES = {

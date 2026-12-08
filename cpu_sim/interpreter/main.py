@@ -8,7 +8,7 @@ from pathlib import Path
 from lib.driver import Driver
 from lib.target import import_target_modules
 
-from interpreter.emitter import InterpEmitter
+from cpu_sim.interpreter.emitter import InterpEmitter
 
 
 def main() -> None:
@@ -27,7 +27,7 @@ def main() -> None:
     )
     args = ap.parse_args()
 
-    import_target_modules(args.arch_target, "lib", "interpreter")
+    import_target_modules(args.arch_target, "lib", "cpu_sim.interpreter")
 
     driver = Driver(args.ir_path)
     Driver.write_artifacts(args.out_dir, InterpEmitter(driver).artifacts())

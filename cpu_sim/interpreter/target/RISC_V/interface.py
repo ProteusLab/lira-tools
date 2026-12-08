@@ -2,7 +2,7 @@
 
 from lib.interface import interface_serves
 
-from interpreter.interface import GetPC, ReadMem, SetPC, SysCall, WriteMem
+from cpu_sim.interpreter.interface import GetPC, ReadMem, SetPC, SysCall, WriteMem
 
 # Protea ADL bindings
 interface_serves("readMem8")(ReadMem)

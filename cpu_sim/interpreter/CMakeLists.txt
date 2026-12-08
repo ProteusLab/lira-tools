@@ -1,4 +1,4 @@
-# interpreter/CMakeLists.txt
+# cpu_sim/interpreter/CMakeLists.txt
 
 set(INTERPRETER_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
@@ -14,7 +14,7 @@ CPMAddPackage(
 )
 
 file(GLOB TARGET_SOURCES CONFIGURE_DEPENDS
-  "${INTERPRETER_SOURCE_DIR}/runtime/Target/${ARCH_TARGET}/*.cc"
+  "${INTERPRETER_SOURCE_DIR}/../runtime/target/${ARCH_TARGET}/*.cc"
 )
 
 add_executable(interp
@@ -27,7 +27,7 @@ set_target_properties(interp PROPERTIES
 
 target_include_directories(interp PRIVATE
   ${INTERP_OUT_DIR}
-  ${INTERPRETER_SOURCE_DIR}/runtime/Target/${ARCH_TARGET}
+  ${INTERPRETER_SOURCE_DIR}/../runtime/target/${ARCH_TARGET}
 )
 
 target_link_libraries(interp PRIVATE

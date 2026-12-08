@@ -13,8 +13,3 @@ target_compile_features(base_ops PUBLIC cxx_std_20)
 
 add_dependencies(base_ops gen-ir)
 
-add_subdirectory(memory)
-add_subdirectory(elf_loader)
-add_subdirectory(exec_engine)
-add_subdirectory(core)
-add_subdirectory(machine)

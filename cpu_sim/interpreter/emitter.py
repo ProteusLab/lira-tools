@@ -17,7 +17,7 @@ from lib.nodes import EnvCall, ReadReg, WriteReg
 from lira.arch import Register
 from lira.ir_std import StmtKind
 
-from interpreter.interface import CpuInterface, GetPC, MemInterface, SetPC
+from cpu_sim.interpreter.interface import CpuInterface, GetPC, MemInterface, SetPC
 
 
 class PC:
