@@ -1,21 +1,22 @@
 # lira-simgen-lib
 
-LIRA-driven simulator generator framework
+LIRA-driven toolchain generator framework
 
 **Layout:**
 
-- [lib](lib) — the generator library (shared drivers and IR plumbing)
-- [cpp](cpp) — shared C++ renderers and code generators (`base_ops.hh/cc`, `snippets.hh/cc`)
-- [decoder](decoder) — instruction decoder code generation (`isa.hh`, `decoder.hh/cc`)
-- [encoder](encoder) — instruction encoder code generation (`isa.hh`, `encoder.hh/cc`)
-- [interpreter](interpreter) — C++ interpreter consumer (`execute.hh/cc`, `cpu_state.hh/cc`) and its [runtime](interpreter/runtime) support library
-- [utils/protea2lira](utils/protea2lira) — native Protea IR (PIR) → LIRA IR converter
+- [lib](lib) — shared lira-tools library to load & process LIRA IR.
+- [cpp](cpp/) — shared C++ renderers and code generators.
+- [decoder](decoder/) — instruction decoder code generation.
+- [encoder](encoder/) — instruction encoder code generation.
+- [cpu_sim/interpreter](cpu_sim/interpreter) — C++ CPU interpreter consumer.
+- [cpu_sim/runtime](cpu_sim/runtime/) -- C++ CPU simulation runtime.
+- [Converter protea2lira](utils/protea2lira) — native Protea IR (PIR) → LIRA IR converter
 
 ## Configure and build
 
 ```bash
 cmake --preset Default-Release [PROJECT_OPTIONS]
-cmake --build build/Default-Release --target build-interp 
+cmake --build build/Default-Release --target interpreter 
 ```
 
 Available project configuration options:
@@ -40,12 +41,11 @@ the LIRA IR produced by the converter:
 
 | Target          | Generates                                          |
 | --------------- | -------------------------------------------------- |
-| `gen-ir`        | the LIRA IR                           |
+| `gen-ir`        | the LIRA IR                                        |
 | `gen-base_ops`  | `base_ops.hh/cc`                                   |
-| `gen-snippets`  | `snippets.hh/cc`                                   |
 | `gen-decoder`   | `isa.hh`, `decoder.hh/cc`                          |
 | `gen-encoder`   | `isa.hh`, `encoder.hh/cc`                          |
-| `gen-interp`    | `execute.hh/cc`, `cpu_state.hh/cc`                 |
+| `gen-interpreter` | `execute.hh/cc`, `hart.hh`                       |
 
 The IR is generated as part of every target above. 
 `isa.hh` is header-only and generated independently by both the decoder and the encoder: each
@@ -59,21 +59,7 @@ decoder/encoder are packaged as static libraries usable on their own:
 
 | Target          | Produces                                                 |
 | --------------- | -------------------------------------------------------- |
-| `base_ops`      | static library from `base_ops.cc`                        |
-| `snippets`      | static library from `snippets.cc` (links `base_ops`)     |
-| `decoder`       | static library from `decoder.cc` (links `snippets`)      |
-| `encoder`       | static library from `encoder.cc` (links `snippets`)      |
-| `runtime`       | static runtime library (engine, ELF loader, CPU state extensions) |
-| `build-decoder` | convenience target for the `decoder` library             |
-| `build-encoder` | convenience target for the `encoder` library             |
-| `build-runtime` | convenience target for the `runtime` library             |
-| `build-interp`  | the compiled `interpreter` executable                    |
-
-## Python install
-
-```bash
-pip install --no-deps .
-```
-
-Consumers import the generator library as `lib` and the interpreter
-consumer as `interpreter`.
+| `base_ops`      | `base_ops` static library |
+| `decoder`       | `decoder` static library |
+| `encoder`       | `encoder` static library |
+| `interpreter`   | the compiled `interpreter` executable |

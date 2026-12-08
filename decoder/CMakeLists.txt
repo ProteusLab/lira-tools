@@ -14,4 +14,3 @@ target_link_libraries(decoder PUBLIC base_ops)
 
 add_dependencies(decoder gen-decoder gen-base_ops gen-ir)
 
-add_custom_target(build-decoder DEPENDS decoder)

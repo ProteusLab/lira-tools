@@ -10,4 +10,4 @@ target_link_libraries(core PUBLIC exec_engine memory)
 
 target_compile_features(core PUBLIC cxx_std_20)
 
-add_dependencies(core gen-interp)
+add_dependencies(core gen-interpreter)

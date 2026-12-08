@@ -9,4 +9,4 @@ target_include_directories(memory PUBLIC
 
 target_compile_features(memory PUBLIC cxx_std_20)
 
-add_dependencies(memory gen-interp)
+add_dependencies(memory gen-interpreter)

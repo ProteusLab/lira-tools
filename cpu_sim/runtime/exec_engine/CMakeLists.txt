@@ -18,4 +18,4 @@ target_link_libraries(exec_engine PUBLIC memory decoder PRIVATE fmt)
 
 target_compile_features(exec_engine PUBLIC cxx_std_20)
 
-add_dependencies(exec_engine gen-interp gen-ir gen-decoder)
+add_dependencies(exec_engine gen-interpreter gen-ir gen-decoder)

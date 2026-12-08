@@ -69,7 +69,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        component: [decoder, encoder]
+        component: [decoder, encoder, interpreter]
     steps:
       - uses: actions/checkout@v4
 

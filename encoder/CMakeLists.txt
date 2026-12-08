@@ -17,4 +17,3 @@ target_link_libraries(encoder PUBLIC base_ops)
 
 add_dependencies(encoder gen-encoder gen-base_ops gen-ir)
 
-add_custom_target(build-encoder DEPENDS encoder)

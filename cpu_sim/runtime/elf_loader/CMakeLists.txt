@@ -17,4 +17,4 @@ target_link_libraries(elf_loader PUBLIC memory PRIVATE elfio)
 
 target_compile_features(elf_loader PUBLIC cxx_std_20)
 
-add_dependencies(elf_loader gen-interp)
+add_dependencies(elf_loader gen-interpreter)

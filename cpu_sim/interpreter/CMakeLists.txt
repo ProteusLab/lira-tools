@@ -2,7 +2,7 @@
 
 set(INTERPRETER_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
-lira_add_generator(interp ${INTERPRETER_SOURCE_DIR}/main.py ${INTERP_OUT_DIR}
+lira_add_generator(interpreter ${INTERPRETER_SOURCE_DIR}/main.py ${INTERP_OUT_DIR}
   isa.hh hart.hh execute.hh execute.cc
 )
 
@@ -17,20 +17,19 @@ file(GLOB TARGET_SOURCES CONFIGURE_DEPENDS
   "${INTERPRETER_SOURCE_DIR}/../runtime/target/${ARCH_TARGET}/*.cc"
 )
 
-add_executable(interp
+add_executable(interpreter
   ${INTERP_OUT_DIR}/execute.cc
   ${TARGET_SOURCES}
 )
-set_target_properties(interp PROPERTIES
-  OUTPUT_NAME interpreter
+set_target_properties(interpreter PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${INTERP_OUT_DIR}")
 
-target_include_directories(interp PRIVATE
+target_include_directories(interpreter PRIVATE
   ${INTERP_OUT_DIR}
   ${INTERPRETER_SOURCE_DIR}/../runtime/target/${ARCH_TARGET}
 )
 
-target_link_libraries(interp PRIVATE
+target_link_libraries(interpreter PRIVATE
   machine
   core
   exec_engine
@@ -41,8 +40,6 @@ target_link_libraries(interp PRIVATE
   CLI11
   fmt
 )
-target_compile_features(interp PRIVATE cxx_std_20)
+target_compile_features(interpreter PRIVATE cxx_std_20)
 
-add_dependencies(interp gen-interp gen-base_ops gen-ir)
-
-add_custom_target(build-interp DEPENDS interp)
+add_dependencies(interpreter gen-interpreter gen-base_ops gen-ir)
