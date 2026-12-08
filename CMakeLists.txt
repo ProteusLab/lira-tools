@@ -10,7 +10,7 @@ include(cmake/CPM.cmake)
 CPMAddPackage(
   NAME LIRA
   GITHUB_REPOSITORY ProteusLab/LIRA
-  GIT_TAG 808c52feb7e1e7991c75457d9309d46343f6c5b2
+  GIT_TAG v0.1.3
 )
 
 

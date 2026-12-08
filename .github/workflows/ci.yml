@@ -32,7 +32,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: pip install "git+https://github.com/ProteusLab/LIRA@808c52feb7e1e7991c75457d9309d46343f6c5b2#subdirectory=python" jinja2 pytest pytest-cov
+        run: pip install "git+https://github.com/ProteusLab/LIRA@v0.1.3#subdirectory=python" jinja2 pytest pytest-cov
 
       - name: Run tests with coverage
         run: pytest --cov=cpp --cov-fail-under=90 --cov-report=term-missing cpp/tests
@@ -52,7 +52,7 @@ jobs:
           ruby-version: "3.4"
 
       - name: Install converter dependencies
-        run: pip install "git+https://github.com/ProteusLab/LIRA@808c52feb7e1e7991c75457d9309d46343f6c5b2#subdirectory=python"
+        run: pip install "git+https://github.com/ProteusLab/LIRA@v0.1.3#subdirectory=python"
 
       - name: Configure
         run: cmake -B build -DARCH_TARGET=RISC_V -DARCH_SOURCE=Protea
