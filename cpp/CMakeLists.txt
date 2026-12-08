@@ -1,4 +1,4 @@
-# lira-simgen-lib/cpp/CMakeLists.txt
+# cpp/CMakeLists.txt
 
 set(CPP_OUT_DIR "${CMAKE_BINARY_DIR}/cpp"
     CACHE PATH "Directory for the generated shared support sources")
@@ -12,3 +12,4 @@ target_include_directories(base_ops PUBLIC ${CPP_OUT_DIR})
 target_compile_features(base_ops PUBLIC cxx_std_20)
 
 add_dependencies(base_ops gen-ir)
+

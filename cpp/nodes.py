@@ -11,7 +11,7 @@ from lib.nodes import (
     Output,
     WriteReg,
 )
-from lib.operand import Operand, Variable
+from lib.operand import Variable
 from lib.regfile import Register
 
 from cpp.context import BaseContext
@@ -40,10 +40,8 @@ def _dyn_const(node: DynConst) -> str:
 
 @NodeImpl.serves(Input)
 def _input(node: Input) -> str:
-    if isinstance(node.source, Operand):
-        return ""
     return f"""{decl(node.var)}
-{node.var} = {node.source};
+{node.var} = {node.source.name};
 """
 
 
