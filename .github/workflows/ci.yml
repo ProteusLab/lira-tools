@@ -63,9 +63,13 @@ jobs:
       - name: Verify the generated IR
         run: python3 utils/protea2lira/check_ir.py --ir-path build/lira_ir/RISC_V.yaml
 
-  decoder:
-    name: Decoder generation and build
+  generate-and-build:
+    name: ${{ matrix.component }} generation and build
+
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        component: [decoder, encoder]
     steps:
       - uses: actions/checkout@v4
 
@@ -83,8 +87,9 @@ jobs:
       - name: Configure
         run: cmake -B build -DARCH_TARGET=RISC_V -DARCH_SOURCE=Protea
 
-      - name: Generate decoder sources
-        run: cmake --build build --target gen-decoder
+      - name: Generate ${{ matrix.component }} sources
+        run: cmake --build build --target gen-${{ matrix.component }}
 
-      - name: Build decoder
-        run: cmake --build build --target build-decoder
+      - name: Build ${{ matrix.component }}
+        run: cmake --build build --target build-${{ matrix.component }}
+
