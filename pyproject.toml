@@ -23,7 +23,7 @@ where = ["."]
 include = ["lib*", "cpp*", "interpreter*", "encoder*", "decoder*", "utils*"]
 
 [tool.pytest.ini_options]
-testpaths = ["cpp/tests"]
+testpaths = ["cpp/tests", "sim/gem5/tests"]
 pythonpath = ["."]
 
 [tool.setuptools.package-data]
