@@ -119,12 +119,3 @@ jobs:
 
       - name: Generate the gem5 sources
         run: cmake --build build --target gen-gem5
-
-      # gem5 itself is not built here;
-      # check the sources that do not need its
-      # headers with the C++ standard gem5 uses
-      - name: Check the generated C++ sources
-        run: |
-          for src in build/gem5/gem5_decoder.hh build/decoder/decoder.cc build/cpp/base_ops.cc; do
-            g++ -std=c++17 -fsyntax-only -x c++ -I build/gem5 -I build/decoder -I build/cpp $src
-          done

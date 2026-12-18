@@ -8,7 +8,7 @@ import pytest
 
 @pytest.fixture
 def isa(emitter):
-    return emitter.artifacts()[Path("decoder_protea.isa")]
+    return emitter.artifacts()[Path("decoder.isa")]
 
 
 def instruction(isa: str, name: str) -> str:
@@ -17,9 +17,37 @@ def instruction(isa: str, name: str) -> str:
 
 def test_artifact_names(emitter):
     assert set(emitter.artifacts()) == {
-        Path("decoder_protea.isa"),
-        Path("gem5_decoder.hh"),
+        Path("main.isa"),
+        Path("formats.isa"),
+        Path("decoder.isa"),
     }
+
+
+def test_main(emitter):
+    main = emitter.artifacts()[Path("main.isa")]
+    # gem5 files before and after the namespace statement, then the generated ones
+    assert re.findall(r'^##include "(.*)"$|^namespace (\w+);$', main, re.M) == [
+        ("../isa/includes.isa", ""),
+        ("", "RiscvISA"),
+        ("../isa/operands.isa", ""),
+        ("../isa/formats/unknown.isa", ""),
+        ("formats.isa", ""),
+        ("decoder.isa", ""),
+    ]
+    assert '#include "arch/riscv/lira/decoder.hh"' in main
+    assert '#include "arch/riscv/lira/base_ops.hh"' in main
+    assert "#define LiraDecoderCall [&] {" in main
+    assert "{%" not in main
+
+
+def test_format(emitter, isa):
+    formats = emitter.artifacts()[Path("formats.isa")]
+    assert "def format LiraInst(op_class, memb_decls, memb_defs, meth_decls," in formats
+    assert "base_class = 'RiscvStaticInst'" in formats
+    assert formats.count("{{") == formats.count("}}") == 5
+    # The format and the switched value used by decoder.isa
+    assert "decode LiraDecoderCall default Unknown::unknown() {" in isa
+    assert "  format LiraInst {" in isa
 
 
 def test_numbers_follow_the_opcode_order(emitter, isa):
@@ -40,7 +68,8 @@ def test_constructor(isa):
     assert "op_class = {{ IntAluOp }}" in code
     assert "RegId srcRegIdxArr[2];" in code
     assert "RegId destRegIdxArr[1];" in code
-    assert "rs1 = prot::decoder::decode_0(machInst);" in code
+    assert "const auto insn = *prot::decoder::decode(machInst);" in code
+    assert "rs1 = insn.operand0;" in code
     # x0 creates no dependencies
     assert "setSrcRegIdx(0, (rs1 == 0) ? RegId() : intRegClass[rs1]);" in code
     assert "setDestRegIdx(0, (rd == 0) ? RegId() : intRegClass[rd]);" in code
@@ -65,10 +94,3 @@ def test_methods(isa, name, has_acc, has_branch_target):
         assert (f"{name}::{method}(" in code) == has_acc
     assert ("using StaticInst::branchTarget;" in code) == has_branch_target
     assert (f"{name}::branchTarget(" in code) == has_branch_target
-
-
-def test_decoder_header(emitter):
-    header = emitter.artifacts()[Path("gem5_decoder.hh")]
-    assert f"kUnknown = {len(emitter.insts)};" in header
-    assert "inline uint32_t decodeInstr(uint32_t machInst) {" in header
-    assert header.count("inline uint32_t decode_0(uint32_t arg0) {") == 1

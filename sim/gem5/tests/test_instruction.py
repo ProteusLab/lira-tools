@@ -2,49 +2,59 @@
 
 import pytest
 
-from lib.nodes import EnvCall, ReadReg, WriteReg, render_nodes
+from lib.nodes import ReadReg, WriteReg, render_nodes
+from lira.arch import EnvironmentFunction
 
-from sim.gem5.emitter import (
-    BranchTargetContext,
-    CompleteAccContext,
-    ExecuteContext,
-    InitiateAccContext,
-)
+from sim.gem5.emitter import AtomicContext, BranchTargetContext, Phase, TimingContext
+from sim.gem5.flags import Flag, OpClass
 
-SERIALIZE = {"IsSerializeAfter", "IsNonSpeculative"}
+SERIALIZE = {Flag.IsSerializeAfter, Flag.IsNonSpeculative}
 
 
 @pytest.mark.parametrize(
     "name, op_class, flags",
     [
-        ("add", "IntAluOp", {"IsInteger"}),
-        ("div", "IntDivOp", {"IsInteger"}),
-        ("lw", "MemReadOp", {"IsInteger", "IsLoad"}),
-        ("sw", "MemWriteOp", {"IsInteger", "IsStore"}),
+        ("add", OpClass.IntAlu, {Flag.IsInteger}),
+        ("div", OpClass.IntDiv, {Flag.IsInteger}),
+        ("lw", OpClass.MemRead, {Flag.IsInteger, Flag.IsLoad}),
+        ("sw", OpClass.MemWrite, {Flag.IsInteger, Flag.IsStore}),
         (
             "beq",
-            "IntAluOp",
-            {"IsInteger", "IsControl", "IsCondControl", "IsDirectControl"},
+            OpClass.IntAlu,
+            {Flag.IsInteger, Flag.IsControl, Flag.IsCondControl, Flag.IsDirectControl},
         ),
         (
             "jal",
-            "IntAluOp",
-            {"IsInteger", "IsControl", "IsUncondControl", "IsDirectControl"},
+            OpClass.IntAlu,
+            {
+                Flag.IsInteger,
+                Flag.IsControl,
+                Flag.IsUncondControl,
+                Flag.IsDirectControl,
+            },
         ),
         (
             "jalr",
-            "IntAluOp",
-            {"IsInteger", "IsControl", "IsUncondControl", "IsIndirectControl"},
+            OpClass.IntAlu,
+            {
+                Flag.IsInteger,
+                Flag.IsControl,
+                Flag.IsUncondControl,
+                Flag.IsIndirectControl,
+            },
         ),
-        ("ecall", "No_OpClass", SERIALIZE | {"IsSyscall"}),
-        ("ebreak", "No_OpClass", SERIALIZE),
-        ("fence", "No_OpClass", {"IsReadBarrier", "IsWriteBarrier"}),
-        ("fence_i", "No_OpClass", SERIALIZE | {"IsSquashAfter"}),
+        ("ecall", OpClass.No_OpClass, SERIALIZE | {Flag.IsSyscall}),
+        ("ebreak", OpClass.No_OpClass, SERIALIZE),
+        ("fence", OpClass.No_OpClass, {Flag.IsReadBarrier, Flag.IsWriteBarrier}),
+        ("fence_i", OpClass.No_OpClass, SERIALIZE | {Flag.IsSquashAfter}),
     ],
 )
 def test_properties(insts, name, op_class, flags):
     assert insts[name].op_class == op_class
     assert set(insts[name].flags) == flags
+    # Enum members, not plain strings (StrEnum compares equal to both)
+    assert type(insts[name].op_class) is OpClass
+    assert all(type(flag) is Flag for flag in insts[name].flags)
 
 
 def test_return_address_stack_hints(insts):
@@ -120,21 +130,27 @@ def test_branch_target(insts):
 
 def test_memory_contexts(insts):
     load, store = insts["lw"], insts["sw"]
-    assert "readMemAtomicLE(" in render_nodes(load.execute, ExecuteContext())
-    initiate = render_nodes(load.initiate_acc, InitiateAccContext())
+    assert "readMemAtomicLE(" in render_nodes(load.execute, AtomicContext())
+    initiate = render_nodes(load.initiate_acc, TimingContext(Phase.INITIATE))
     assert "return initiateMemRead(" in initiate
-    complete = render_nodes(load.complete_acc, CompleteAccContext())
+    complete = render_nodes(load.complete_acc, TimingContext(Phase.COMPLETE))
     assert "getMemLE(pkt, " in complete
     assert "readMemAtomicLE(" not in complete
 
-    assert "writeMemAtomicLE(" in render_nodes(store.execute, ExecuteContext())
-    assert "writeMemTimingLE(" in render_nodes(store.initiate_acc, InitiateAccContext())
+    assert "writeMemAtomicLE(" in render_nodes(store.execute, AtomicContext())
+    assert "writeMemTimingLE(" in render_nodes(
+        store.initiate_acc, TimingContext(Phase.INITIATE)
+    )
 
 
-def test_unsupported_env_function(insts):
-    class Unsupported:
-        name = "unknownFunc"
+def test_unregistered_env_function(make_emitter):
+    # InterfacesRegistry falls back to NonImplemented: no flags, no code
+    unknown = EnvironmentFunction("unknownFunc", [], [], [])
 
-    node = EnvCall([], Unsupported())
-    with pytest.raises(NotImplementedError, match="unknownFunc"):
-        ExecuteContext().env(node)
+    def semantic(b):
+        b.env(unknown, [])
+
+    emitter = make_emitter({"unknown": (semantic, [])}, extra_envs=[unknown])
+    (inst,) = emitter.insts
+    assert inst.flags == []
+    assert "// Non Implemented" in render_nodes(inst.execute, AtomicContext())

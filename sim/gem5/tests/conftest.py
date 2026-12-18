@@ -5,7 +5,6 @@
 import pytest
 
 from lira.arch import (
-    Attribute,
     EnvironmentFunction,
     Instruction,
     InstructionEncoding,
@@ -16,17 +15,14 @@ from lira.arch_ser_yaml import write_arch
 from lira.ir import Shape
 from lira.ir_builder import ArchBuilder, SnippetBuilder
 
-from lib.attributes import RegAttr
+from lib.attributes import PC_ATTR, ZERO_ATTR
 from lib.driver import Driver
 from lib.target import import_target_modules
 
 import_target_modules("RISC_V", "lib", "sim.gem5")
 
 from sim.gem5.emitter import Gem5Emitter
-from sim.gem5.target.RISC_V import IMPLICIT_ENV, LINK_REGISTERS
-
-PC_ATTR = Attribute(RegAttr.__name__, RegAttr.PC.value)
-ZERO_ATTR = Attribute(RegAttr.__name__, RegAttr.ZERO.value)
+from sim.gem5.target.RISC_V import ISA, LINK_REGISTERS
 
 REGS = RegisterFile(
     "XRegs",
@@ -40,6 +36,9 @@ SET_PC = EnvironmentFunction("setPC", [PC_ATTR], [32], [])
 READ_MEM = EnvironmentFunction("readMem32", [], [32], [32])
 WRITE_MEM = EnvironmentFunction("writeMem32", [], [32, 32], [])
 SYS_CALL = EnvironmentFunction("sysCall", [], [], [])
+BREAK_POINT = EnvironmentFunction("breakPoint", [], [], [])
+MEM_BARRIER = EnvironmentFunction("memBarrier", [], [], [])
+INST_BARRIER = EnvironmentFunction("instBarrier", [], [], [])
 
 
 def add(b):
@@ -92,8 +91,16 @@ def ecall(b):
     b.env(SYS_CALL, [])
 
 
-def empty(b):
-    pass
+def ebreak(b):
+    b.env(BREAK_POINT, [])
+
+
+def fence(b):
+    b.env(MEM_BARRIER, [])
+
+
+def fence_i(b):
+    b.env(INST_BARRIER, [])
 
 
 def memcpy(b):
@@ -111,20 +118,30 @@ INSTRUCTIONS = {
     "lwadd": (lwadd, ["rs1", "imm", "rd"]),
     "sw": (sw, ["rs1", "rs2", "imm"]),
     "ecall": (ecall, []),
-    "ebreak": (empty, []),
-    "fence": (empty, []),
-    "fence_i": (empty, []),
+    "ebreak": (ebreak, []),
+    "fence": (fence, []),
+    "fence_i": (fence_i, []),
 }
 
 
 @pytest.fixture
 def make_emitter(tmp_path):
-    def make(instructions):
+    def make(instructions, extra_envs=()):
         arch = ArchBuilder(
             name="TestArch", pc=Register("PC", Shape(32), [PC_ATTR]), attributes=[]
         )
         arch.add_register_file(REGS)
-        for env in (GET_PC, SET_PC, READ_MEM, WRITE_MEM, SYS_CALL):
+        for env in (
+            GET_PC,
+            SET_PC,
+            READ_MEM,
+            WRITE_MEM,
+            SYS_CALL,
+            BREAK_POINT,
+            MEM_BARRIER,
+            INST_BARRIER,
+            *extra_envs,
+        ):
             arch.add_env_func(env)
 
         decode = SnippetBuilder(name="decode_0")
@@ -161,7 +178,7 @@ def make_emitter(tmp_path):
 
         path = tmp_path / "arch.yaml"
         write_arch(arch.build(), path)
-        return Gem5Emitter(Driver(path), IMPLICIT_ENV, LINK_REGISTERS)
+        return Gem5Emitter(Driver(path), LINK_REGISTERS, ISA)
 
     return make
 
@@ -173,7 +190,7 @@ def emitter(make_emitter):
 
 @pytest.fixture
 def insts(emitter):
-    return {inst.base.snake_name: inst for inst in emitter.insts}
+    return {inst.snake_name: inst for inst in emitter.insts}
 
 
 @pytest.fixture
