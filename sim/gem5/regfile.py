@@ -26,13 +26,11 @@ if (traceData) {{ traceData->setData({self.reg_class}, {value}); }}"""
         return f"({cond}) ? RegId() : {reg_id}"
 
     def wiring(self, reg: Register) -> str:
-        code = ""
+        code = []
         if reg.src_pos is not None:
-            code += (
-                f"setSrcRegIdx({reg.src_pos}, {self.reg_id(reg)});\n_numSrcRegs++;\n"
-            )
+            code.append(f"""setSrcRegIdx({reg.src_pos}, {self.reg_id(reg)});
+_numSrcRegs++;""")
         if reg.dst_pos is not None:
-            code += (
-                f"setDestRegIdx({reg.dst_pos}, {self.reg_id(reg)});\n_numDestRegs++;\n"
-            )
-        return code
+            code.append(f"""setDestRegIdx({reg.dst_pos}, {self.reg_id(reg)});
+_numDestRegs++;""")
+        return "\n".join(code)

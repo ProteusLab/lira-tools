@@ -33,8 +33,8 @@ def main() -> None:
 
     emitter = Gem5Emitter(
         Driver(args.ir_path),
-        implicit_env=target.IMPLICIT_ENV,
         link_registers=target.LINK_REGISTERS,
+        isa=target.ISA,
     )
     Driver.write_artifacts(args.out_dir, emitter.artifacts())
 

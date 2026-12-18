@@ -2,51 +2,36 @@
 # gem5 instruction: StaticInst properties and the nodes of every
 # method generated for it
 
-from typing import Dict, List, Optional, Set, Tuple
+from typing import List, Optional, Set, Tuple
 
 from lib.instruction import Instruction
 from lib.nodes import EnvCall
-from lib.operand import Operand, Variable
+from lib.operand import Variable
 from lib.regfile import Register
 
-from sim.gem5.interface import Gem5Interface, Load, MemInterface
+from sim.gem5.flags import OpClass
+from sim.gem5.interface import Load, MemInterface
 from sim.gem5.properties import analyze, node_def, node_uses
 
 
-class Gem5Instruction:
+class Gem5Instruction(Instruction):
     def __init__(
         self,
         inst_id: int,
-        base: Instruction,
-        implicit_env: Dict[str, Gem5Interface],
+        inst: Instruction,
         link_registers: Set[int],
     ):
+        super().__init__(inst.sem, inst.operands, inst.base)
         self.inst_id: int = inst_id
-        self.base: Instruction = base
 
-        self.execute: List[object] = list(base.sem)
-        if base.snake_name in implicit_env:
-            self.execute.append(EnvCall([], implicit_env[base.snake_name]))
-
-        properties = analyze(self.execute, base.ilen)
-        self.op_class: str = properties.gem5_op_class()
+        self.execute: List[object] = list(self.sem)
+        properties = analyze(self.execute, self.ilen)
+        self.op_class: OpClass = properties.gem5_op_class()
         self.flags, self.cond_flags = properties.gem5_flags(link_registers)
         self.control = properties.control
 
         self.mem: Optional[EnvCall] = self._find_mem()
         self.initiate_acc, self.complete_acc = self._split_acc()
-
-    @property
-    def name(self) -> str:
-        return self.base.name
-
-    @property
-    def operands(self) -> List[Operand]:
-        return self.base.operands
-
-    @property
-    def decode_snippets(self) -> List[str]:
-        return self.base.decode_snippet
 
     @property
     def regs(self) -> List[Register]:

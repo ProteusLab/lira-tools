@@ -7,6 +7,8 @@ from typing import ClassVar, List, Optional
 from lib.interface import Interface
 from lib.operand import Variable
 
+from sim.gem5.flags import Flag
+
 
 def check_fault(expr: str) -> str:
     return f"""{{
@@ -18,7 +20,7 @@ def check_fault(expr: str) -> str:
 class Gem5Interface(Interface):
     # StaticInst flags implied by the side effect of the interface; everything
     # else is derived from the semantics (see properties.py).
-    flags: ClassVar[List[str]] = []
+    flags: ClassVar[List[Flag]] = []
 
 
 class MemInterface(Gem5Interface):
@@ -92,19 +94,19 @@ class SetPC(Gem5Interface):
 
 
 class MemBarrier(Gem5Interface):
-    flags: ClassVar[List[str]] = ["IsReadBarrier", "IsWriteBarrier"]
+    flags: ClassVar[List[Flag]] = [Flag.IsReadBarrier, Flag.IsWriteBarrier]
 
     def __call__(self, inputs: List[Variable], out: Optional[Variable] = None) -> str:
         return ""
 
 
 class InstBarrier(Gem5Interface):
-    # Earlier instructions are squashed and fetched again, so that they see the
+    # Later instructions are squashed and fetched again, so that they see the
     # preceding stores to the code.
-    flags: ClassVar[List[str]] = [
-        "IsNonSpeculative",
-        "IsSerializeAfter",
-        "IsSquashAfter",
+    flags: ClassVar[List[Flag]] = [
+        Flag.IsNonSpeculative,
+        Flag.IsSerializeAfter,
+        Flag.IsSquashAfter,
     ]
 
     def __call__(self, inputs: List[Variable], out: Optional[Variable] = None) -> str:

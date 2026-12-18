@@ -6,5 +6,5 @@ from sim.gem5.regfile import RegFile
 
 regfile_serves("XRegs")(RegFile)
 
-# x1 (ra) and x5 (t0)
+# Link registers of JAL/JALR return-address stack hints (RISC-V ISA spec)
 LINK_REGISTERS = {1, 5}
