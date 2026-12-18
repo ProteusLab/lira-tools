@@ -79,3 +79,13 @@ class SysCall(CpuInterface):
     @property
     def declaration(self) -> str:
         return f"void {self.name}();"
+
+
+class Nop(CpuInterface):
+    # no effect in the interpreter
+    def __call__(self, inputs: List[Variable], out: Optional[Variable] = None) -> str:
+        return f"{self.name}()"
+
+    @property
+    def declaration(self) -> str:
+        return f"void {self.name}() {{}}"

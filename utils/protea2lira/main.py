@@ -291,8 +291,12 @@ def branch(stmt, scope):
     scope.seq.env(scope.ctx.set_pc, [resolve(stmt["oprnds"][0], scope)])
 
 
-def sysCall(stmt, scope):
-    scope.seq.env(find_env(scope.ctx, stmt["name"], list(), list()), list())
+def env_call(env, stmt, scope):
+    oprnds = stmt["oprnds"]
+    lhs, args = (oprnds[0], oprnds[1:]) if env.outputs else (None, oprnds)
+    results = scope.seq.env(env, [resolve(arg, scope) for arg in args])
+    if lhs is not None:
+        scope.vars[lhs["name"]] = results[0]
 
 
 def rem(stmt, scope):
@@ -313,9 +317,14 @@ def div(stmt, scope):
 def emit(stmt, scope):
     kind = stmt["name"]
     handler = globals().get(_ALIASES.get(kind, kind))
-    if not callable(handler):
+    if callable(handler):
+        handler(stmt, scope)
+        return
+
+    env = next((env for env in scope.ctx.envs if env.name == kind), None)
+    if env is None:
         raise ValueError(f"unsupported statement '{kind}'")
-    handler(stmt, scope)
+    env_call(env, stmt, scope)
 
 
 def find_operand_var(statements):

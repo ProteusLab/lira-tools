@@ -12,6 +12,7 @@ from lib.regfile import Register
 
 from lira.ir_ops import BaseOp
 
+from sim.gem5.flags import Flag, OpClass
 from sim.gem5.interface import GetPC, Load, MemInterface, SetPC, Store
 
 DIV_OPS = {BaseOp.DIV_S, BaseOp.DIV_U, BaseOp.REM_S, BaseOp.REM_U}
@@ -69,41 +70,41 @@ class Properties:
     # semantic_base of every operation: "add", "mul", "div_s", ...
     ops: Set[str] = field(default_factory=set)
     # Flags of non-memory env interfaces (sysCall, breakPoint, ...).
-    effect_flags: List[str] = field(default_factory=list)
+    effect_flags: List[Flag] = field(default_factory=list)
     control: Optional[Control] = None
 
-    def gem5_op_class(self) -> str:
+    def gem5_op_class(self) -> OpClass:
         if self.load:
-            return "MemReadOp"
+            return OpClass.MemRead
         if self.store:
-            return "MemWriteOp"
+            return OpClass.MemWrite
         if self.ops & DIV_OPS:
-            return "IntDivOp"
+            return OpClass.IntDiv
         if BaseOp.MUL in self.ops:
-            return "IntMultOp"
+            return OpClass.IntMult
         if self.effect_flags and not self.ops and self.control is None:
-            return "No_OpClass"
-        return "IntAluOp"
+            return OpClass.No_OpClass
+        return OpClass.IntAlu
 
-    def gem5_flags(self, link_regs: Set[int]) -> Tuple[List[str], List[str]]:
+    def gem5_flags(self, link_regs: Set[int]) -> Tuple[List[Flag], List[str]]:
         """Returns flags set unconditionally and C++ statements setting flags
         that depend on decoded register numbers."""
-        flags: List[str] = []
+        flags: List[Flag] = []
         cond: List[str] = []
         if self.int_regs:
-            flags.append("IsInteger")
+            flags.append(Flag.IsInteger)
         if self.load:
-            flags.append("IsLoad")
+            flags.append(Flag.IsLoad)
         if self.store:
-            flags.append("IsStore")
+            flags.append(Flag.IsStore)
         flags += [f for f in self.effect_flags if f not in flags]
 
         ctl = self.control
         if ctl is None:
             return flags, cond
-        flags.append("IsControl")
-        flags.append("IsCondControl" if ctl.conditional else "IsUncondControl")
-        flags.append("IsDirectControl" if ctl.direct else "IsIndirectControl")
+        flags.append(Flag.IsControl)
+        flags.append(Flag.IsCondControl if ctl.conditional else Flag.IsUncondControl)
+        flags.append(Flag.IsDirectControl if ctl.direct else Flag.IsIndirectControl)
 
         if not link_regs:
             return flags, cond
@@ -114,7 +115,7 @@ class Properties:
             return f"({checks})"
 
         if ctl.link is not None:
-            cond.append(f"if ({is_link(ctl.link)}) flags[IsCall] = true;")
+            cond.append(f"if ({is_link(ctl.link)}) flags[{Flag.IsCall}] = true;")
         if not ctl.direct and ctl.target_reg is not None:
             ret = is_link(ctl.target_reg)
             if ctl.link is not None:
@@ -122,7 +123,7 @@ class Properties:
                     f" && (!{is_link(ctl.link)}"
                     f" || {ctl.target_reg.name} != {ctl.link.name})"
                 )
-            cond.append(f"if ({ret}) flags[IsReturn] = true;")
+            cond.append(f"if ({ret}) flags[{Flag.IsReturn}] = true;")
         return flags, cond
 
 
@@ -227,7 +228,7 @@ def analyze(sem: List[object], inst_size: int) -> Properties:
             else:
                 properties.effect_flags += [
                     flag
-                    for flag in interface.flags
+                    for flag in getattr(interface, "flags", [])
                     if flag not in properties.effect_flags
                 ]
     properties.control = _analyze_control(_Graph(sem), inst_size)

@@ -30,8 +30,8 @@ Available project configuration options:
 | `CPP_OUT_DIR`      | `${CMAKE_BINARY_DIR}/cpp` | Directory for the generated base operation and snippet sources |
 | `DECODER_OUT_DIR`  | `${CMAKE_BINARY_DIR}/decoder` | Directory for the generated decoder sources |
 | `ENCODER_OUT_DIR`  | `${CMAKE_BINARY_DIR}/encoder` | Directory for the generated encoder sources |
-| `INTERP_OUT_DIR`   | `${CMAKE_BINARY_DIR}/interpreter` | Directory for the generated interpreter sources and the interpreter binary |
-| `GEM5_OUT_DIR`     | `${CMAKE_BINARY_DIR}/gem5` | Directory for the generated gem5 ISA description |
+| `INTERP_OUT_DIR`   | `${CMAKE_BINARY_DIR}/sim/interpreter` | Directory for the generated interpreter sources and the interpreter binary |
+| `GEM5_OUT_DIR`     | `${CMAKE_BINARY_DIR}/sim/gem5` | Directory for the generated gem5 ISA description |
 | `CMAKE_BUILD_TYPE` | via preset (`Release`) | Build type (`Release` / `Debug` / `RelWithDebInfo`) |
 
 CMake build presets are defined in [CMakePresets.json](CMakePresets.json) (e.g. `Default-Release`, `Default-Debug`).
@@ -48,7 +48,7 @@ the LIRA IR produced by the converter:
 | `gen-decoder`   | `isa.hh`, `decoder.hh/cc`                          |
 | `gen-encoder`   | `isa.hh`, `encoder.hh/cc`                          |
 | `gen-interpreter` | `execute.hh/cc`, `hart.hh`                       |
-| `gen-gem5`      | `decoder_protea.isa`, `gem5_decoder.hh`            |
+| `gen-gem5`      | `main.isa`, `formats.isa`, `decoder.isa`           |
 
 The IR is generated as part of every target above. 
 `isa.hh` is header-only and generated independently by both the decoder and the encoder: each

@@ -14,7 +14,7 @@ def main() -> None:
 
     arch = read_arch(args.ir_path)
     assert len(arch.instructions) == 49
-    assert len(arch.snippets) == 64
+    assert len(arch.snippets) == 66
     assert len(arch.operations) == 52
     print(
         f"IR OK: {len(arch.instructions)} instructions, "

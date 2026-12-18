@@ -9,9 +9,11 @@ and O3).
 
 - [instruction.py](instruction.py) — instruction model: properties and the IR nodes of every generated method.
 - [properties.py](properties.py) — derivation of `StaticInst` flags and `OpClass` from the semantics.
+- [flags.py](flags.py) — `StaticInst` flags and op classes of gem5, kept in sync with `src/cpu/StaticInstFlags.py` and `src/cpu/FuncUnit.py`.
 - [interface.py](interface.py), [regfile.py](regfile.py) — gem5 bindings of environment functions and registers.
 - [emitter.py](emitter.py) — contexts rendering the method bodies, and the artifacts.
-- [templates](templates) — Jinja2 templates for `decoder_protea.isa` and `gem5_decoder.hh`.
+- [isa.py](isa.py) — target-specific parts of the description: namespace, base class, gem5 files to include.
+- [templates](templates) — Jinja2 templates for `main.isa`, `formats.isa` and `decoder.isa`.
 - [target](target) — target-specific bindings.
 
 ## Generate sources
@@ -28,8 +30,9 @@ gem5 description uses them:
 
 | File | Directory in the build tree | Content |
 | ---- | --------------------------- | ------- |
-| `decoder_protea.isa` | `gem5` (`GEM5_OUT_DIR`) | instruction classes and the decode block |
-| `gem5_decoder.hh` | `gem5` (`GEM5_OUT_DIR`) | `decodeInstr()` and operand decoding |
+| `main.isa` | `sim/gem5` (`GEM5_OUT_DIR`) | entry point of the ISA description |
+| `formats.isa` | `sim/gem5` (`GEM5_OUT_DIR`) | `LiraInst` instruction format |
+| `decoder.isa` | `sim/gem5` (`GEM5_OUT_DIR`) | instruction classes and the decode block |
 | `decoder.hh/cc`, `isa.hh` | `decoder` (`DECODER_OUT_DIR`) | instruction decoder |
 | `base_ops.hh/cc` | `cpp` (`CPP_OUT_DIR`) | base operations |
 
@@ -43,16 +46,18 @@ The repository root and the `lira` Python package must be in `PYTHONPATH`.
 
 ## Use in gem5
 
-`decoder_protea.isa` is included from a top-level `.isa` file, which has to
-provide:
+`main.isa` is a complete ISA description: it includes the generated
+`formats.isa` and `decoder.isa`, the generated decoder and base operations, and
+the gem5 files of the architecture it needs (see `target/<arch>/isa.py`, the
+paths are relative to `main.isa`). For RISC-V all generated files (`*.isa`,
+`decoder.hh/cc`, `isa.hh`, `base_ops.hh/cc`) are copied to
+`src/arch/riscv/lira/` of gem5; `decoder.cc` and `base_ops.cc` are compiled
+together with the gem5 sources.
 
-- `gem5_decoder.hh` and `base_ops.hh` included in the `output decoder` block, and
-  `base_ops.hh` in the `output exec` block;
-- the `ProteaDecoderCall` macro, the value the decode block switches over:
-  `#define ProteaDecoderCall prot::decoder::decodeInstr(machInst)`;
-- the `ProteaInst` instruction format and the `Unknown` format.
-
-`decoder.cc` and `base_ops.cc` are compiled together with the gem5 sources.
+gem5 builds an ISA description from a file that exists before the build, so the
+build uses a one-line `src/arch/riscv/isa/lira.isa` with
+`##include "../lira/main.isa"`: scons does not see a generated file given to
+`ISADesc` as a source.
 
 ## Add an instruction
 
@@ -61,8 +66,6 @@ so a new instruction usually needs no changes here. The exceptions are:
 
 - **A new environment function**: implement a `Gem5Interface` and register it with
   `interface_serves` in `target/<arch>/interface.py`.
-- **An effect missing from the semantics** (`ebreak`, `fence`, `fence.i`): add the
-  instruction to `IMPLICIT_ENV` in the same file.
 - **Several memory accesses in one instruction**: not supported, the generator
   reports an error.
 
