@@ -79,3 +79,18 @@ class SysCall(CpuInterface):
     @property
     def declaration(self) -> str:
         return f"void {self.name}();"
+
+
+class CpuHook(CpuInterface):
+    """CPU hook interface: breakPoint/memBarrier/instBarrier.
+
+    Rendered as a plain hart call; the hart provides the actual behavior
+    (trap for breakPoint, no-ops for the barriers in the interpreter).
+    """
+
+    def __call__(self, inputs: List[Variable], out: Optional[Variable] = None) -> str:
+        return f"{self.name}()"
+
+    @property
+    def declaration(self) -> str:
+        return f"void {self.name}();"

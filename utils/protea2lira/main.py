@@ -48,6 +48,22 @@ CMP_METHODS_U = dict(
 _ALIASES = dict((("and", "and_"), ("or", "or_")))
 
 
+def _normalize(node):
+    """Convert Ruby symbol scalars (``:foo`` in the PIR YAML) to plain strings.
+
+    Protea's master serializer emits Ruby Symbols as ``:name`` scalars (the
+    deep-stringify patch was deliberately not merged upstream); the converter
+    treats them exactly as their string form.
+    """
+    if isinstance(node, dict):
+        return dict((_normalize(k), _normalize(v)) for k, v in node.items())
+    if isinstance(node, list):
+        return [_normalize(item) for item in node]
+    if isinstance(node, str) and node.startswith(":"):
+        return node[1:]
+    return node
+
+
 def resolve(node, scope):
     """Resolve a native Protea IR value reference to a LIRA Value."""
     if isinstance(node, int):
@@ -600,12 +616,14 @@ def convert(ir_data):
     # call so backends can trap; declare the hooks here when the PIR does not.
     for hook in ("breakPoint", "memBarrier", "instBarrier"):
         if not any(e.name == hook for e in envs):
-            envs.append(arch.EnvironmentFunction(
-                name=hook,
-                attributes=list(),
-                inputs=list(),
-                outputs=list(),
-            ))
+            envs.append(
+                arch.EnvironmentFunction(
+                    name=hook,
+                    attributes=list(),
+                    inputs=list(),
+                    outputs=list(),
+                )
+            )
 
     builder = ArchBuilder(name=arch_name, pc=pc, attributes=list())
 
@@ -645,7 +663,7 @@ def main():
 
     yaml = YAML(typ="safe")
     with open(args.ir_path) as stream:
-        ir_data = yaml.load(stream)
+        ir_data = _normalize(yaml.load(stream))
 
     arch_obj = convert(ir_data)
     write_arch(arch_obj, args.output)

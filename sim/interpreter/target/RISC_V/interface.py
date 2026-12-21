@@ -2,7 +2,14 @@
 
 from lib.interface import interface_serves
 
-from sim.interpreter.interface import GetPC, ReadMem, SetPC, SysCall, WriteMem
+from sim.interpreter.interface import (
+    CpuHook,
+    GetPC,
+    ReadMem,
+    SetPC,
+    SysCall,
+    WriteMem,
+)
 
 # Protea ADL bindings
 interface_serves("readMem8")(ReadMem)
@@ -14,3 +21,6 @@ interface_serves("writeMem32")(WriteMem)
 interface_serves("sysCall")(SysCall)
 interface_serves("getPC")(GetPC)
 interface_serves("setPC")(SetPC)
+interface_serves("breakPoint")(CpuHook)
+interface_serves("memBarrier")(CpuHook)
+interface_serves("instBarrier")(CpuHook)
