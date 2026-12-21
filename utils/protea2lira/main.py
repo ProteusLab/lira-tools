@@ -295,6 +295,18 @@ def sysCall(stmt, scope):
     scope.seq.env(find_env(scope.ctx, stmt["name"], list(), list()), list())
 
 
+def breakPoint(stmt, scope):
+    scope.seq.env(find_env(scope.ctx, "breakPoint", list(), list()), list())
+
+
+def memBarrier(stmt, scope):
+    scope.seq.env(find_env(scope.ctx, "memBarrier", list(), list()), list())
+
+
+def instBarrier(stmt, scope):
+    scope.seq.env(find_env(scope.ctx, "instBarrier", list(), list()), list())
+
+
 def rem(stmt, scope):
     lhs, left, right = stmt["oprnds"]
     left_val, right_val = resolve(left, scope), resolve(right, scope)
@@ -582,6 +594,18 @@ def convert(ir_data):
         )
 
         envs += [get_pc, set_pc]
+
+    # RISC-V EBREAK/FENCE lower to hook statements (`breakPoint`,
+    # `memBarrier`, `instBarrier`): model each as an environment-function
+    # call so backends can trap; declare the hooks here when the PIR does not.
+    for hook in ("breakPoint", "memBarrier", "instBarrier"):
+        if not any(e.name == hook for e in envs):
+            envs.append(arch.EnvironmentFunction(
+                name=hook,
+                attributes=list(),
+                inputs=list(),
+                outputs=list(),
+            ))
 
     builder = ArchBuilder(name=arch_name, pc=pc, attributes=list())
 
