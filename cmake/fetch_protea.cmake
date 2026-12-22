@@ -9,7 +9,7 @@ endif()
 CPMAddPackage(
   NAME protea
   GITHUB_REPOSITORY ProteusLab/Protea
-  GIT_TAG lira-tools-integration
+  GIT_TAG v0.1.0
   OPTIONS "PROTEA_BUILD_SIM OFF"
           "PROTEA_USE_BUNDLER OFF"
 )

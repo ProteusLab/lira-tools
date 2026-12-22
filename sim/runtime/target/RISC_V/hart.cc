@@ -24,4 +24,16 @@ void Hart::sysCall() {
   }
 }
 
+void Hart::breakPoint() {
+  throw std::runtime_error{"breakPoint trap reached"};
+}
+
+void Hart::memBarrier() {
+  // Full memory barrier: the interpreter is sequentially consistent.
+}
+
+void Hart::instBarrier() {
+  // Instruction barrier: no instruction cache is modeled.
+}
+
 } // namespace prot::state

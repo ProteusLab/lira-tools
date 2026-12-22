@@ -36,6 +36,15 @@ class Context:
     )
     snippet_cache: Dict[str, str] = field(default_factory=dict)  # body -> name
 
+    def find_env(self, name, inputs, outputs):
+        for env in self.envs:
+            if env.name == name and env.inputs == inputs and env.outputs == outputs:
+                return env
+
+        raise ValueError(
+            f"no environment function '{name}' with inputs {inputs} and outputs {outputs}"
+        )
+
     def add_snippet(self, snippet, kind: SnippetKind) -> str:
         key = serialize_statement_seq(snippet.seq)
         cached = self.snippet_cache.get(key)
@@ -58,17 +67,3 @@ class Scope:
     operand_names: tuple[str, ...] = ()
     fields: Dict[str, object] = field(default_factory=dict)
     raw: Optional[object] = None  # decode input value
-
-
-def find_env(ctx: Context, name, inputs, outputs):
-    for env in ctx.envs:
-        if (
-            env.name == name
-            and list(env.inputs) == inputs
-            and list(env.outputs) == outputs
-        ):
-            return env
-
-    raise ValueError(
-        f"no environment function '{name}' with inputs {inputs} and outputs {outputs}"
-    )
