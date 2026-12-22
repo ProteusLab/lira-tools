@@ -29,7 +29,7 @@ Available project configuration options:
 | `CPP_OUT_DIR`      | `${CMAKE_BINARY_DIR}/cpp` | Directory for the generated base operation and snippet sources |
 | `DECODER_OUT_DIR`  | `${CMAKE_BINARY_DIR}/decoder` | Directory for the generated decoder sources |
 | `ENCODER_OUT_DIR`  | `${CMAKE_BINARY_DIR}/encoder` | Directory for the generated encoder sources |
-| `INTERP_OUT_DIR`   | `${CMAKE_BINARY_DIR}/interpreter` | Directory for the generated interpreter sources and the interpreter binary |
+| `INTERP_OUT_DIR`   | `${CMAKE_BINARY_DIR}/sim/interpreter` | Directory for the generated interpreter sources and the interpreter binary |
 | `CMAKE_BUILD_TYPE` | via preset (`Release`) | Build type (`Release` / `Debug` / `RelWithDebInfo`) |
 
 CMake build presets are defined in [CMakePresets.json](CMakePresets.json) (e.g. `Default-Release`, `Default-Debug`).
@@ -54,7 +54,7 @@ component writes an identical copy into its own output directory.
 ## Build targets
 
 Generated sources land in dedicated directories under the build tree
-(`build/Default-Release/{lira_ir,cpp,decoder,encoder,interpreter}`), and the
+(`build/Default-Release/{lira_ir,cpp,decoder,encoder,sim/interpreter}`), and the
 decoder/encoder are packaged as static libraries usable on their own:
 
 | Target          | Produces                                                 |
