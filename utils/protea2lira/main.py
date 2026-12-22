@@ -45,16 +45,19 @@ CMP_METHODS_U = dict(
 )
 
 # Canonical-IR kinds that are Python keywords.
-_ALIASES = dict((("and", "and_"), ("or", "or_")))
+_ALIASES = dict(
+    (
+        ("and", "and_"),
+        ("or", "or_"),
+        ("sysCall", "env_call"),
+        ("breakPoint", "env_call"),
+        ("memBarrier", "env_call"),
+        ("instBarrier", "env_call"),
+    )
+)
 
 
 def _normalize(node):
-    """Convert Ruby symbol scalars (``:foo`` in the PIR YAML) to plain strings.
-
-    Protea's master serializer emits Ruby Symbols as ``:name`` scalars (the
-    deep-stringify patch was deliberately not merged upstream); the converter
-    treats them exactly as their string form.
-    """
     if isinstance(node, dict):
         return dict((_normalize(k), _normalize(v)) for k, v in node.items())
     if isinstance(node, list):
@@ -279,48 +282,42 @@ def writeReg(stmt, scope):
         raise ValueError(f"unresolved write register '{name}'")
 
 
-def readMem(stmt, scope):
-    lhs, addr = stmt["oprnds"]
-    addr_val = resolve(addr, scope)
+def env_call(stmt, scope, key=None, outputs=()):
+    """Lower a hook/memory statement to an environment-function call.
+
+    ``key`` overrides the environment name (memory statements resolve it
+    from ``attrs``), ``outputs`` is the tuple of expected output widths
+    (empty for side-effecting calls).
+    """
+    oprnds = stmt["oprnds"]
+    lhs, args = (oprnds[0], oprnds[1:]) if outputs else (None, oprnds)
+    values = [resolve(arg, scope) for arg in args]
     env = find_env(
         scope.ctx,
-        stmt["attrs"],
-        [addr_val.width],
-        [width_of(lhs["type"])],
+        key if key is not None else stmt["name"],
+        [value.width for value in values],
+        list(outputs),
     )
-    scope.vars[lhs["name"]] = scope.seq.env(env, [addr_val])[0]
+    results = scope.seq.env(env, values)
+    if lhs is not None:
+        scope.vars[lhs["name"]] = results[0]
+
+
+def readMem(stmt, scope):
+    env_call(
+        stmt,
+        scope,
+        key=stmt["attrs"],
+        outputs=(width_of(stmt["oprnds"][0]["type"]),),
+    )
 
 
 def writeMem(stmt, scope):
-    addr, rhs = stmt["oprnds"]
-    addr_val, value = resolve(addr, scope), resolve(rhs, scope)
-    env = find_env(
-        scope.ctx,
-        stmt["attrs"],
-        [addr_val.width, value.width],
-        list(),
-    )
-    scope.seq.env(env, [addr_val, value])
+    env_call(stmt, scope, key=stmt["attrs"])
 
 
 def branch(stmt, scope):
     scope.seq.env(scope.ctx.set_pc, [resolve(stmt["oprnds"][0], scope)])
-
-
-def sysCall(stmt, scope):
-    scope.seq.env(find_env(scope.ctx, stmt["name"], list(), list()), list())
-
-
-def breakPoint(stmt, scope):
-    scope.seq.env(find_env(scope.ctx, "breakPoint", list(), list()), list())
-
-
-def memBarrier(stmt, scope):
-    scope.seq.env(find_env(scope.ctx, "memBarrier", list(), list()), list())
-
-
-def instBarrier(stmt, scope):
-    scope.seq.env(find_env(scope.ctx, "instBarrier", list(), list()), list())
 
 
 def rem(stmt, scope):
@@ -610,20 +607,6 @@ def convert(ir_data):
         )
 
         envs += [get_pc, set_pc]
-
-    # RISC-V EBREAK/FENCE lower to hook statements (`breakPoint`,
-    # `memBarrier`, `instBarrier`): model each as an environment-function
-    # call so backends can trap; declare the hooks here when the PIR does not.
-    for hook in ("breakPoint", "memBarrier", "instBarrier"):
-        if not any(e.name == hook for e in envs):
-            envs.append(
-                arch.EnvironmentFunction(
-                    name=hook,
-                    attributes=list(),
-                    inputs=list(),
-                    outputs=list(),
-                )
-            )
 
     builder = ArchBuilder(name=arch_name, pc=pc, attributes=list())
 
