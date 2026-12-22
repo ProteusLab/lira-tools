@@ -1,6 +1,5 @@
 # sim/gem5/isa.py
-# Target-specific parts of the gem5 ISA description around the generated
-# instructions
+# Target-specific parts of the gem5 ISA description around the generated instructions
 
 from dataclasses import dataclass, field
 from typing import List

@@ -17,15 +17,10 @@ if (fault != NoFault) return fault;"""
 
 
 class Gem5Interface(Interface):
-    # StaticInst flags implied by the side effect of the interface; everything
-    # else is derived from the semantics (see properties.py).
     flags: ClassVar[List[Flag]] = []
 
 
 class MemInterface(Gem5Interface):
-    """Memory access: a single step in execute() (atomic CPU), or split into
-    initiateAcc() and completeAcc() (timing, minor and O3 CPUs)."""
-
     def __call__(self, inputs: List[Variable], out: Optional[Variable] = None) -> str:
         return self.atomic(inputs, out)
 
@@ -100,8 +95,6 @@ class MemBarrier(Gem5Interface):
 
 
 class InstBarrier(Gem5Interface):
-    # Later instructions are squashed and fetched again, so that they see the
-    # preceding stores to the code.
     flags: ClassVar[List[Flag]] = [
         Flag.IsNonSpeculative,
         Flag.IsSerializeAfter,

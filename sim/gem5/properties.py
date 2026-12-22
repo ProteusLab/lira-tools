@@ -1,7 +1,4 @@
 # sim/gem5/properties.py
-# Derivation of gem5 StaticInst flags and op class from instruction semantics.
-# The analysis works on the lib nodes (not on the input IR), so it does not
-# depend on the IR format.
 
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
@@ -45,12 +42,9 @@ class Control:
     conditional: bool
 
     # The target depends only on the PC, constants and decoded fields
-    # (no register or memory reads).
     direct: bool
 
-    # Address the PC is set to when the branch is taken (always for
-    # unconditional jumps); for a conditional branch it is the select
-    # alternative that is not the default pc + instr_size.
+    # Address the PC is set to when the branch is taken
     taken: Variable
 
     # Nodes used to compute the taken target, in program order (for branchTarget()).
@@ -69,9 +63,9 @@ class Properties:
     store: bool = False
     # Reads or writes registers (of the single, integer register file).
     int_regs: bool = False
-    # semantic_base of every operation: "add", "mul", "div_s", ...
+    # semantic_base of every operation
     ops: Set[str] = field(default_factory=set)
-    # Flags of non-memory env interfaces (sysCall, breakPoint, ...).
+    # Flags of non-memory env interfaces
     effect_flags: List[Flag] = field(default_factory=list)
     control: Optional[Control] = None
 
@@ -89,8 +83,6 @@ class Properties:
         return OpClass.IntAlu
 
     def gem5_flags(self) -> Tuple[List[Flag], List[str]]:
-        """Returns flags set unconditionally and C++ statements setting flags
-        that depend on decoded register numbers."""
         flags: List[Flag] = []
         cond: List[str] = []
         if self.int_regs:
