@@ -6,7 +6,7 @@ from lira.arch import Instruction as ArchInstruction
 from lira.arch_utils import ArchIndex
 from lira.ir import Shape, Statement, StatementSeq
 from lira.ir_std import (
-    CondEnv,
+    StmtCondEnv,
     StmtConst,
     StmtDynConst,
     StmtEnv,
@@ -67,7 +67,7 @@ class CodeBuilder:
         return [self._dispatch(stmt) for stmt in seq.stmts]
 
     def _dispatch(self, stmt: Statement) -> Optional[object]:
-        method = getattr(self, f"process_{stmt.kind}", None)
+        method = getattr(self, f"process_{stmt.kind.replace('.', '_')}", None)
         if method is None:
             for out, width in zip(stmt.outputs, stmt.outputs_types):
                 self.variable(out, width)
@@ -163,7 +163,7 @@ class CodeBuilder:
             out = self.variable(stmt.outputs[0], stmt.outputs_types[0])
         return EnvCall(inputs, interface, out)
 
-    def process_cond_env(self, stmt: CondEnv) -> None:
+    def process_cond_env(self, stmt: StmtCondEnv) -> None:
         raise NotImplementedError("'cond_env' statement is not supported yet")
 
     def variable(self, name: str, width: int) -> Variable:
