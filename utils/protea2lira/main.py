@@ -49,10 +49,6 @@ _ALIASES = dict(
     (
         ("and", "and_"),
         ("or", "or_"),
-        ("sysCall", "env_call"),
-        ("breakPoint", "env_call"),
-        ("memBarrier", "env_call"),
-        ("instBarrier", "env_call"),
     )
 )
 
@@ -339,6 +335,10 @@ def emit(stmt, scope):
     kind = stmt["name"]
     handler = globals().get(_ALIASES.get(kind, kind))
     if not callable(handler):
+        # Interface functions declared in the PIR lower to environment calls.
+        if kind in scope.ctx.interface_names:
+            env_call(stmt, scope)
+            return
         raise ValueError(f"unsupported statement '{kind}'")
     handler(stmt, scope)
 
@@ -616,7 +616,15 @@ def convert(ir_data):
     for env in envs:
         builder.add_env_func(env)
 
-    ctx = Context(builder, reg_files, pc_regs, envs, get_pc, set_pc)
+    ctx = Context(
+        builder,
+        reg_files,
+        pc_regs,
+        envs,
+        get_pc,
+        set_pc,
+        interface_names={entry["name"] for entry in ir_data["interface_functions"]},
+    )
 
     for instr in ir_data["instructions"]:
         builder.add_instruction(convert_instruction(ctx, instr))

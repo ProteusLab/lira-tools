@@ -30,6 +30,7 @@ class Context:
     envs: List[EnvironmentFunction]
     get_pc: EnvironmentFunction
     set_pc: EnvironmentFunction
+    interface_names: Set[str] = field(default_factory=set)  # PIR interface-function names
     used: Dict[str, object] = field(default_factory=dict)  # op name -> instance
     counters: Dict[SnippetKind, int] = field(
         default_factory=lambda: dict((kind, 0) for kind in SnippetKind)
