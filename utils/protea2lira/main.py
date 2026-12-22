@@ -143,8 +143,6 @@ class Converter:
         return self._bin(stmt, scope, BaseOp.XOR)
 
     def _emit_op(self, stmt, scope, cls):
-        # Left operand width defines the operation; the right operand may be
-        # narrower (shift amounts, immediates), so no width-match check.
         lhs, left, right = stmt["oprnds"]
         left_val = resolve(left, scope)
         scope.vars[lhs["name"]] = scope.seq.op(
@@ -271,8 +269,6 @@ class Converter:
         kind = stmt["name"]
         handler = getattr(self, f"process_{kind}", None)
         if handler is None:
-            # The statement itself declares the call: hook/memory kinds lower
-            # to environment functions looked up by name.
             self.env_call(stmt, scope)
             return
         handler(stmt, scope)
