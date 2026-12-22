@@ -32,7 +32,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: pip install "git+https://github.com/ProteusLab/LIRA@36db3a2f9619a8a9a3bd56f8ba61314399ee46be#subdirectory=python" jinja2 pytest pytest-cov
+        run: pip install "git+https://github.com/ProteusLab/lira-api@36db3a2f9619a8a9a3bd56f8ba61314399ee46be#subdirectory=python" jinja2 pytest pytest-cov
 
       - name: Run tests with coverage
         run: pytest --cov=cpp --cov-fail-under=90 --cov-report=term-missing cpp/tests
@@ -52,7 +52,7 @@ jobs:
           ruby-version: "3.4"
 
       - name: Install converter dependencies
-        run: pip install "git+https://github.com/ProteusLab/LIRA@36db3a2f9619a8a9a3bd56f8ba61314399ee46be#subdirectory=python"
+        run: pip install "git+https://github.com/ProteusLab/lira-api@36db3a2f9619a8a9a3bd56f8ba61314399ee46be#subdirectory=python"
 
       - name: Configure
         run: cmake -B build -DARCH_TARGET=RISC_V -DARCH_SOURCE=Protea
@@ -74,7 +74,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install converter dependencies
-        run: pip install "git+https://github.com/ProteusLab/LIRA@36db3a2f9619a8a9a3bd56f8ba61314399ee46be#subdirectory=python" pytest
+        run: pip install "git+https://github.com/ProteusLab/lira-api@36db3a2f9619a8a9a3bd56f8ba61314399ee46be#subdirectory=python" pytest
 
       - name: Configure
         run: cmake --preset ARM-ASL-Release
