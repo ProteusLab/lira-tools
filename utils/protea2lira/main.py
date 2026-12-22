@@ -94,13 +94,6 @@ def extract_field(scope, field_var, dest_type):
 
 
 class Converter:
-    """PIR statement handlers.
-
-    ``emit`` dispatches on the statement kind through ``process_{kind}``;
-    kinds unknown to the converter fall back to environment calls for
-    interface functions declared in the PIR.
-    """
-
     def process_new_var(self, stmt, scope):
         scope.vars[stmt["oprnds"][0]["name"]] = width_of(stmt["oprnds"][0]["type"])
 
@@ -118,7 +111,6 @@ class Converter:
 
         if isinstance(current, Value):
             value = truncate(scope, current, width_of(rhs["type"]))
-            # Only 's' types sign-extend; 'b' (raw bits) and 'u' zero-extend.
             value = extend(
                 scope, value, width_of(lhs["type"]), signed=is_signed(lhs["type"])
             )
@@ -150,8 +142,9 @@ class Converter:
     def process_xor(self, stmt, scope):
         return self._bin(stmt, scope, BaseOp.XOR)
 
-    def _mixed(self, stmt, scope, cls):
-        # semantic trees legitimately mix operand widths
+    def _emit_op(self, stmt, scope, cls):
+        # Left operand width defines the operation; the right operand may be
+        # narrower (shift amounts, immediates), so no width-match check.
         lhs, left, right = stmt["oprnds"]
         left_val = resolve(left, scope)
         scope.vars[lhs["name"]] = scope.seq.op(
@@ -159,19 +152,19 @@ class Converter:
         )
 
     def process_shl(self, stmt, scope):
-        return self._mixed(stmt, scope, ir_ops.Lsl)
+        return self._emit_op(stmt, scope, ir_ops.Lsl)
 
     def process_ashr(self, stmt, scope):
-        return self._mixed(stmt, scope, ir_ops.Asr)
+        return self._emit_op(stmt, scope, ir_ops.Asr)
 
     def process_or(self, stmt, scope):
-        return self._mixed(stmt, scope, ir_ops.Orr)
+        return self._emit_op(stmt, scope, ir_ops.Orr)
 
     def process_shr(self, stmt, scope):
         if is_signed(stmt["oprnds"][1]["type"]):
-            self._mixed(stmt, scope, ir_ops.Asr)
+            self._emit_op(stmt, scope, ir_ops.Asr)
         else:
-            self._mixed(stmt, scope, ir_ops.Lsr)
+            self._emit_op(stmt, scope, ir_ops.Lsr)
 
     def _cmp(self, stmt, scope, kind):
         lhs, left, right = stmt["oprnds"]
@@ -278,15 +271,11 @@ class Converter:
         kind = stmt["name"]
         handler = getattr(self, f"process_{kind}", None)
         if handler is None:
-            # Interface functions declared in the PIR lower to environment calls.
-            if kind in scope.ctx.interface_names:
-                self.env_call(stmt, scope)
-                return
-            raise ValueError(f"unsupported statement '{kind}'")
+            # The statement itself declares the call: hook/memory kinds lower
+            # to environment functions looked up by name.
+            self.env_call(stmt, scope)
+            return
         handler(stmt, scope)
-
-
-CONVERTER = Converter()
 
 
 def find_operand_var(statements):
@@ -305,6 +294,7 @@ def collect_ops(ctx, builder):
 
 def build_decode_snippets(ctx, fields_by_name, operand_map, operand_list):
     names = list()
+    converter = Converter()
 
     for operand in operand_list:
         tree = operand_map[operand]
@@ -313,7 +303,7 @@ def build_decode_snippets(ctx, fields_by_name, operand_map, operand_list):
         scope.raw = builder.input(0, 32)
 
         for stmt in tree["tree"]:
-            CONVERTER.emit(stmt, scope)
+            converter.emit(stmt, scope)
 
         var = find_operand_var(tree["tree"])
         builder.output(scope.vars[var["name"]], 0)
@@ -419,10 +409,11 @@ def convert_instruction(ctx, instr):
     sem_builder = SnippetBuilder(name=name)
 
     scope = Scope(ctx, sem_builder, operand_names=operand_names)
+    converter = Converter()
 
     try:
         for stmt in instr["code"].get("tree") or list():
-            CONVERTER.emit(stmt, scope)
+            converter.emit(stmt, scope)
     except ValueError as error:
         raise ValueError(f"instruction {name}: {error}") from error
 

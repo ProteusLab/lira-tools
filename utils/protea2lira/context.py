@@ -36,12 +36,6 @@ class Context:
     )
     snippet_cache: Dict[str, str] = field(default_factory=dict)  # body -> name
 
-    def __post_init__(self):
-        # Statement kinds that lower to environment calls: every registered
-        # env function. The set also contains the synthesized getPC/setPC,
-        # which never occur as PIR statement kinds, so the superset is harmless.
-        self.interface_names: Set[str] = {env.name for env in self.envs}
-
     def find_env(self, name, inputs, outputs):
         for env in self.envs:
             if (
