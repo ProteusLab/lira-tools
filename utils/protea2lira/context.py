@@ -30,12 +30,30 @@ class Context:
     envs: List[EnvironmentFunction]
     get_pc: EnvironmentFunction
     set_pc: EnvironmentFunction
-    interface_names: Set[str] = field(default_factory=set)  # PIR interface-function names
     used: Dict[str, object] = field(default_factory=dict)  # op name -> instance
     counters: Dict[SnippetKind, int] = field(
         default_factory=lambda: dict((kind, 0) for kind in SnippetKind)
     )
     snippet_cache: Dict[str, str] = field(default_factory=dict)  # body -> name
+
+    def __post_init__(self):
+        # Statement kinds that lower to environment calls: every registered
+        # env function. The set also contains the synthesized getPC/setPC,
+        # which never occur as PIR statement kinds, so the superset is harmless.
+        self.interface_names: Set[str] = {env.name for env in self.envs}
+
+    def find_env(self, name, inputs, outputs):
+        for env in self.envs:
+            if (
+                env.name == name
+                and list(env.inputs) == inputs
+                and list(env.outputs) == outputs
+            ):
+                return env
+
+        raise ValueError(
+            f"no environment function '{name}' with inputs {inputs} and outputs {outputs}"
+        )
 
     def add_snippet(self, snippet, kind: SnippetKind) -> str:
         key = serialize_statement_seq(snippet.seq)
@@ -59,17 +77,3 @@ class Scope:
     operand_names: tuple[str, ...] = ()
     fields: Dict[str, object] = field(default_factory=dict)
     raw: Optional[object] = None  # decode input value
-
-
-def find_env(ctx: Context, name, inputs, outputs):
-    for env in ctx.envs:
-        if (
-            env.name == name
-            and list(env.inputs) == inputs
-            and list(env.outputs) == outputs
-        ):
-            return env
-
-    raise ValueError(
-        f"no environment function '{name}' with inputs {inputs} and outputs {outputs}"
-    )

@@ -3,6 +3,7 @@
 # Convert the native Protea IR (PIR) into LIRA IR
 
 import argparse
+import sys
 from pathlib import Path
 
 from ruamel.yaml import YAML
@@ -19,38 +20,15 @@ from lira.arch import SnippetKind
 from utils.protea2lira.context import (
     Context,
     Scope,
-    find_env,
     is_signed,
     is_unsigned,
     width_of,
 )
 
-CMP_METHODS = dict(
-    (
-        ("eq", BaseOp.EQ),
-        ("ne", BaseOp.NE),
-        ("lt", BaseOp.SLT),
-        ("gt", BaseOp.SGT),
-        ("le", BaseOp.SLE),
-        ("ge", BaseOp.SGE),
-    )
-)
-CMP_METHODS_U = dict(
-    (
-        ("lt", BaseOp.ULT),
-        ("gt", BaseOp.UGT),
-        ("le", BaseOp.ULE),
-        ("ge", BaseOp.UGE),
-    )
-)
-
-# Canonical-IR kinds that are Python keywords.
-_ALIASES = dict(
-    (
-        ("and", "and_"),
-        ("or", "or_"),
-    )
-)
+# Handlers are resolved through the module itself, so `and`/`or` (Python
+# keywords) are the only PIR kinds that need a name remapping.
+_THIS = sys.modules[__name__]
+_KEYWORD_HANDLERS = {"and": "and_", "or": "or_"}
 
 
 def _normalize(node):
@@ -64,7 +42,6 @@ def _normalize(node):
 
 
 def resolve(node, scope):
-    """Resolve a native Protea IR value reference to a LIRA Value."""
     if isinstance(node, int):
         return scope.seq.const(node, 32)
 
@@ -210,11 +187,13 @@ def shr(stmt, scope):
 
 def _cmp(stmt, scope, kind):
     lhs, left, right = stmt["oprnds"]
-    table = CMP_METHODS_U if is_unsigned(left["type"]) else CMP_METHODS
-    method = table.get(kind)
-
-    if method is None:
-        raise ValueError(f"no comparison operation '{kind}'")
+    # eq/ne are sign-agnostic; the relational kinds are prefixed by the
+    # operand signedness: s<kind> for signed, u<kind> for unsigned.
+    if kind in ("eq", "ne"):
+        method = getattr(BaseOp, kind.upper())
+    else:
+        prefix = "U" if is_unsigned(left["type"]) else "S"
+        method = getattr(BaseOp, prefix + kind.upper())
 
     scope.vars[lhs["name"]] = getattr(scope.seq, method)(
         resolve(left, scope), resolve(right, scope)
@@ -279,17 +258,10 @@ def writeReg(stmt, scope):
 
 
 def env_call(stmt, scope, key=None, outputs=()):
-    """Lower a hook/memory statement to an environment-function call.
-
-    ``key`` overrides the environment name (memory statements resolve it
-    from ``attrs``), ``outputs`` is the tuple of expected output widths
-    (empty for side-effecting calls).
-    """
     oprnds = stmt["oprnds"]
     lhs, args = (oprnds[0], oprnds[1:]) if outputs else (None, oprnds)
     values = [resolve(arg, scope) for arg in args]
-    env = find_env(
-        scope.ctx,
+    env = scope.ctx.find_env(
         key if key is not None else stmt["name"],
         [value.width for value in values],
         list(outputs),
@@ -333,8 +305,8 @@ def div(stmt, scope):
 
 def emit(stmt, scope):
     kind = stmt["name"]
-    handler = globals().get(_ALIASES.get(kind, kind))
-    if not callable(handler):
+    handler = getattr(_THIS, _KEYWORD_HANDLERS.get(kind, kind), None)
+    if handler is None:
         # Interface functions declared in the PIR lower to environment calls.
         if kind in scope.ctx.interface_names:
             env_call(stmt, scope)
@@ -623,7 +595,6 @@ def convert(ir_data):
         envs,
         get_pc,
         set_pc,
-        interface_names={entry["name"] for entry in ir_data["interface_functions"]},
     )
 
     for instr in ir_data["instructions"]:
