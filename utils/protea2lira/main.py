@@ -3,7 +3,6 @@
 # Convert the native Protea IR (PIR) into LIRA IR
 
 import argparse
-import sys
 from pathlib import Path
 
 from ruamel.yaml import YAML
@@ -24,11 +23,6 @@ from utils.protea2lira.context import (
     is_unsigned,
     width_of,
 )
-
-# Handlers are resolved through the module itself, so `and`/`or` (Python
-# keywords) are the only PIR kinds that need a name remapping.
-_THIS = sys.modules[__name__]
-_KEYWORD_HANDLERS = {"and": "and_", "or": "or_"}
 
 
 def _normalize(node):
@@ -99,220 +93,200 @@ def extract_field(scope, field_var, dest_type):
     return extend(scope, value, width_of(dest_type), signed=is_signed(dest_type))
 
 
-def new_var(stmt, scope):
-    scope.vars[stmt["oprnds"][0]["name"]] = width_of(stmt["oprnds"][0]["type"])
+class Converter:
+    """PIR statement handlers.
 
+    ``emit`` dispatches on the statement kind through ``process_{kind}``;
+    kinds unknown to the converter fall back to environment calls for
+    interface functions declared in the PIR.
+    """
 
-def let(stmt, scope):
-    lhs, rhs = stmt["oprnds"]
-    if rhs.get("name") and rhs["name"] in scope.fields:
-        value = extract_field(scope, rhs["name"], lhs["type"])
-    else:
-        value = resolve(rhs, scope)
-    scope.vars[lhs["name"]] = value
+    def process_new_var(self, stmt, scope):
+        scope.vars[stmt["oprnds"][0]["name"]] = width_of(stmt["oprnds"][0]["type"])
 
+    def process_let(self, stmt, scope):
+        lhs, rhs = stmt["oprnds"]
+        if rhs.get("name") and rhs["name"] in scope.fields:
+            value = extract_field(scope, rhs["name"], lhs["type"])
+        else:
+            value = resolve(rhs, scope)
+        scope.vars[lhs["name"]] = value
 
-def cast(stmt, scope):
-    lhs, rhs = stmt["oprnds"]
-    current = scope.vars.get(rhs["name"]) if rhs.get("name") else None
+    def process_cast(self, stmt, scope):
+        lhs, rhs = stmt["oprnds"]
+        current = scope.vars.get(rhs["name"]) if rhs.get("name") else None
 
-    if isinstance(current, Value):
-        value = truncate(scope, current, width_of(rhs["type"]))
-        # Only 's' types sign-extend; 'b' (raw bits) and 'u' zero-extend.
-        value = extend(
-            scope, value, width_of(lhs["type"]), signed=is_signed(lhs["type"])
+        if isinstance(current, Value):
+            value = truncate(scope, current, width_of(rhs["type"]))
+            # Only 's' types sign-extend; 'b' (raw bits) and 'u' zero-extend.
+            value = extend(
+                scope, value, width_of(lhs["type"]), signed=is_signed(lhs["type"])
+            )
+        elif rhs.get("name") and rhs["name"] in scope.fields:
+            value = extract_field(scope, rhs["name"], lhs["type"])
+        else:
+            value = resolve(rhs, scope)
+
+        scope.vars[lhs["name"]] = value
+
+    def _bin(self, stmt, scope, op):
+        lhs, left, right = stmt["oprnds"]
+        method = "and_" if op is BaseOp.AND else op
+        value = getattr(scope.seq, method)(resolve(left, scope), resolve(right, scope))
+        scope.vars[lhs["name"]] = value
+
+    def process_add(self, stmt, scope):
+        return self._bin(stmt, scope, BaseOp.ADD)
+
+    def process_sub(self, stmt, scope):
+        return self._bin(stmt, scope, BaseOp.SUB)
+
+    def process_mul(self, stmt, scope):
+        return self._bin(stmt, scope, BaseOp.MUL)
+
+    def process_and(self, stmt, scope):
+        return self._bin(stmt, scope, BaseOp.AND)
+
+    def process_xor(self, stmt, scope):
+        return self._bin(stmt, scope, BaseOp.XOR)
+
+    def _mixed(self, stmt, scope, cls):
+        # semantic trees legitimately mix operand widths
+        lhs, left, right = stmt["oprnds"]
+        left_val = resolve(left, scope)
+        scope.vars[lhs["name"]] = scope.seq.op(
+            cls(left_val.width), [left_val, resolve(right, scope)]
         )
-    elif rhs.get("name") and rhs["name"] in scope.fields:
-        value = extract_field(scope, rhs["name"], lhs["type"])
-    else:
-        value = resolve(rhs, scope)
 
-    scope.vars[lhs["name"]] = value
+    def process_shl(self, stmt, scope):
+        return self._mixed(stmt, scope, ir_ops.Lsl)
 
+    def process_ashr(self, stmt, scope):
+        return self._mixed(stmt, scope, ir_ops.Asr)
 
-def _bin(stmt, scope, op):
-    lhs, left, right = stmt["oprnds"]
-    method = "and_" if op is BaseOp.AND else op
-    value = getattr(scope.seq, method)(resolve(left, scope), resolve(right, scope))
-    scope.vars[lhs["name"]] = value
+    def process_or(self, stmt, scope):
+        return self._mixed(stmt, scope, ir_ops.Orr)
 
+    def process_shr(self, stmt, scope):
+        if is_signed(stmt["oprnds"][1]["type"]):
+            self._mixed(stmt, scope, ir_ops.Asr)
+        else:
+            self._mixed(stmt, scope, ir_ops.Lsr)
 
-def add(stmt, scope):
-    return _bin(stmt, scope, BaseOp.ADD)
+    def _cmp(self, stmt, scope, kind):
+        lhs, left, right = stmt["oprnds"]
+        if kind in ("eq", "ne"):
+            method = getattr(BaseOp, kind.upper())
+        else:
+            prefix = "U" if is_unsigned(left["type"]) else "S"
+            method = getattr(BaseOp, prefix + kind.upper())
 
-
-def sub(stmt, scope):
-    return _bin(stmt, scope, BaseOp.SUB)
-
-
-def mul(stmt, scope):
-    return _bin(stmt, scope, BaseOp.MUL)
-
-
-def and_(stmt, scope):
-    return _bin(stmt, scope, BaseOp.AND)
-
-
-def xor(stmt, scope):
-    return _bin(stmt, scope, BaseOp.XOR)
-
-
-def _mixed(stmt, scope, cls):
-    # semantic trees legitimately mix operand widths
-    lhs, left, right = stmt["oprnds"]
-    left_val = resolve(left, scope)
-    scope.vars[lhs["name"]] = scope.seq.op(
-        cls(left_val.width), [left_val, resolve(right, scope)]
-    )
-
-
-def shl(stmt, scope):
-    return _mixed(stmt, scope, ir_ops.Lsl)
-
-
-def ashr(stmt, scope):
-    return _mixed(stmt, scope, ir_ops.Asr)
-
-
-def or_(stmt, scope):
-    return _mixed(stmt, scope, ir_ops.Orr)
-
-
-def shr(stmt, scope):
-    if is_signed(stmt["oprnds"][1]["type"]):
-        _mixed(stmt, scope, ir_ops.Asr)
-    else:
-        _mixed(stmt, scope, ir_ops.Lsr)
-
-
-def _cmp(stmt, scope, kind):
-    lhs, left, right = stmt["oprnds"]
-    # eq/ne are sign-agnostic; the relational kinds are prefixed by the
-    # operand signedness: s<kind> for signed, u<kind> for unsigned.
-    if kind in ("eq", "ne"):
-        method = getattr(BaseOp, kind.upper())
-    else:
-        prefix = "U" if is_unsigned(left["type"]) else "S"
-        method = getattr(BaseOp, prefix + kind.upper())
-
-    scope.vars[lhs["name"]] = getattr(scope.seq, method)(
-        resolve(left, scope), resolve(right, scope)
-    )
-
-
-def lt(stmt, scope):
-    return _cmp(stmt, scope, "lt")
-
-
-def gt(stmt, scope):
-    return _cmp(stmt, scope, "gt")
-
-
-def le(stmt, scope):
-    return _cmp(stmt, scope, "le")
-
-
-def ge(stmt, scope):
-    return _cmp(stmt, scope, "ge")
-
-
-def eq(stmt, scope):
-    return _cmp(stmt, scope, "eq")
-
-
-def ne(stmt, scope):
-    return _cmp(stmt, scope, "ne")
-
-
-def select(stmt, scope):
-    lhs, cond, true_val, false_val = stmt["oprnds"]
-    scope.vars[lhs["name"]] = scope.seq.select(
-        resolve(cond, scope), resolve(true_val, scope), resolve(false_val, scope)
-    )
-
-
-def extract(stmt, scope):
-    lhs, src, high, low = stmt["oprnds"]
-    scope.vars[lhs["name"]] = scope.seq.extract_low(
-        resolve(src, scope), high["value"] - low["value"] + 1
-    )
-
-
-def readReg(stmt, scope):
-    scope.vars[stmt["oprnds"][0]["name"]] = resolve(stmt["oprnds"][1], scope)
-
-
-def writeReg(stmt, scope):
-    reg, rhs = stmt["oprnds"]
-    value, name = resolve(rhs, scope), reg["name"]
-
-    if name in scope.operand_names:
-        operand = scope.seq.input(
-            scope.operand_names.index(name), width_of(reg["type"])
+        scope.vars[lhs["name"]] = getattr(scope.seq, method)(
+            resolve(left, scope), resolve(right, scope)
         )
-        scope.seq.write(scope.ctx.reg_files[reg["regset"]], operand, value)
-    elif name in scope.ctx.pc_regs:
-        scope.seq.env(scope.ctx.set_pc, [value])
-    else:
-        raise ValueError(f"unresolved write register '{name}'")
+
+    def process_lt(self, stmt, scope):
+        return self._cmp(stmt, scope, "lt")
+
+    def process_gt(self, stmt, scope):
+        return self._cmp(stmt, scope, "gt")
+
+    def process_le(self, stmt, scope):
+        return self._cmp(stmt, scope, "le")
+
+    def process_ge(self, stmt, scope):
+        return self._cmp(stmt, scope, "ge")
+
+    def process_eq(self, stmt, scope):
+        return self._cmp(stmt, scope, "eq")
+
+    def process_ne(self, stmt, scope):
+        return self._cmp(stmt, scope, "ne")
+
+    def process_select(self, stmt, scope):
+        lhs, cond, true_val, false_val = stmt["oprnds"]
+        scope.vars[lhs["name"]] = scope.seq.select(
+            resolve(cond, scope), resolve(true_val, scope), resolve(false_val, scope)
+        )
+
+    def process_extract(self, stmt, scope):
+        lhs, src, high, low = stmt["oprnds"]
+        scope.vars[lhs["name"]] = scope.seq.extract_low(
+            resolve(src, scope), high["value"] - low["value"] + 1
+        )
+
+    def process_readReg(self, stmt, scope):
+        scope.vars[stmt["oprnds"][0]["name"]] = resolve(stmt["oprnds"][1], scope)
+
+    def process_writeReg(self, stmt, scope):
+        reg, rhs = stmt["oprnds"]
+        value, name = resolve(rhs, scope), reg["name"]
+
+        if name in scope.operand_names:
+            operand = scope.seq.input(
+                scope.operand_names.index(name), width_of(reg["type"])
+            )
+            scope.seq.write(scope.ctx.reg_files[reg["regset"]], operand, value)
+        elif name in scope.ctx.pc_regs:
+            scope.seq.env(scope.ctx.set_pc, [value])
+        else:
+            raise ValueError(f"unresolved write register '{name}'")
+
+    def env_call(self, stmt, scope, key=None, outputs=()):
+        oprnds = stmt["oprnds"]
+        lhs, args = (oprnds[0], oprnds[1:]) if outputs else (None, oprnds)
+        values = [resolve(arg, scope) for arg in args]
+        env = scope.ctx.find_env(
+            key if key is not None else stmt["name"],
+            [value.width for value in values],
+            list(outputs),
+        )
+        results = scope.seq.env(env, values)
+        if lhs is not None:
+            scope.vars[lhs["name"]] = results[0]
+
+    def process_readMem(self, stmt, scope):
+        self.env_call(
+            stmt,
+            scope,
+            key=stmt["attrs"],
+            outputs=(width_of(stmt["oprnds"][0]["type"]),),
+        )
+
+    def process_writeMem(self, stmt, scope):
+        self.env_call(stmt, scope, key=stmt["attrs"])
+
+    def process_branch(self, stmt, scope):
+        scope.seq.env(scope.ctx.set_pc, [resolve(stmt["oprnds"][0], scope)])
+
+    def process_rem(self, stmt, scope):
+        lhs, left, right = stmt["oprnds"]
+        left_val, right_val = resolve(left, scope), resolve(right, scope)
+        method = BaseOp.REM_U if is_unsigned(left["type"]) else BaseOp.REM_S
+        scope.vars[lhs["name"]] = getattr(scope.seq, method)(left_val, right_val)
+
+    def process_div(self, stmt, scope):
+        lhs, left, right = stmt["oprnds"]
+        left_val, right_val = resolve(left, scope), resolve(right, scope)
+        default = scope.seq.const(0, left_val.width)
+        method = BaseOp.DIV_U if is_unsigned(left["type"]) else BaseOp.DIV_S
+        scope.vars[lhs["name"]] = getattr(scope.seq, method)(
+            left_val, right_val, default
+        )
+
+    def emit(self, stmt, scope):
+        kind = stmt["name"]
+        handler = getattr(self, f"process_{kind}", None)
+        if handler is None:
+            # Interface functions declared in the PIR lower to environment calls.
+            if kind in scope.ctx.interface_names:
+                self.env_call(stmt, scope)
+                return
+            raise ValueError(f"unsupported statement '{kind}'")
+        handler(stmt, scope)
 
 
-def env_call(stmt, scope, key=None, outputs=()):
-    oprnds = stmt["oprnds"]
-    lhs, args = (oprnds[0], oprnds[1:]) if outputs else (None, oprnds)
-    values = [resolve(arg, scope) for arg in args]
-    env = scope.ctx.find_env(
-        key if key is not None else stmt["name"],
-        [value.width for value in values],
-        list(outputs),
-    )
-    results = scope.seq.env(env, values)
-    if lhs is not None:
-        scope.vars[lhs["name"]] = results[0]
-
-
-def readMem(stmt, scope):
-    env_call(
-        stmt,
-        scope,
-        key=stmt["attrs"],
-        outputs=(width_of(stmt["oprnds"][0]["type"]),),
-    )
-
-
-def writeMem(stmt, scope):
-    env_call(stmt, scope, key=stmt["attrs"])
-
-
-def branch(stmt, scope):
-    scope.seq.env(scope.ctx.set_pc, [resolve(stmt["oprnds"][0], scope)])
-
-
-def rem(stmt, scope):
-    lhs, left, right = stmt["oprnds"]
-    left_val, right_val = resolve(left, scope), resolve(right, scope)
-    method = BaseOp.REM_U if is_unsigned(left["type"]) else BaseOp.REM_S
-    scope.vars[lhs["name"]] = getattr(scope.seq, method)(left_val, right_val)
-
-
-def div(stmt, scope):
-    lhs, left, right = stmt["oprnds"]
-    left_val, right_val = resolve(left, scope), resolve(right, scope)
-    default = scope.seq.const(0, left_val.width)
-    method = BaseOp.DIV_U if is_unsigned(left["type"]) else BaseOp.DIV_S
-    scope.vars[lhs["name"]] = getattr(scope.seq, method)(left_val, right_val, default)
-
-
-def emit(stmt, scope):
-    kind = stmt["name"]
-    handler = getattr(_THIS, _KEYWORD_HANDLERS.get(kind, kind), None)
-    if handler is None:
-        # Interface functions declared in the PIR lower to environment calls.
-        if kind in scope.ctx.interface_names:
-            env_call(stmt, scope)
-            return
-        raise ValueError(f"unsupported statement '{kind}'")
-    handler(stmt, scope)
+CONVERTER = Converter()
 
 
 def find_operand_var(statements):
@@ -339,7 +313,7 @@ def build_decode_snippets(ctx, fields_by_name, operand_map, operand_list):
         scope.raw = builder.input(0, 32)
 
         for stmt in tree["tree"]:
-            emit(stmt, scope)
+            CONVERTER.emit(stmt, scope)
 
         var = find_operand_var(tree["tree"])
         builder.output(scope.vars[var["name"]], 0)
@@ -448,7 +422,7 @@ def convert_instruction(ctx, instr):
 
     try:
         for stmt in instr["code"].get("tree") or list():
-            emit(stmt, scope)
+            CONVERTER.emit(stmt, scope)
     except ValueError as error:
         raise ValueError(f"instruction {name}: {error}") from error
 
