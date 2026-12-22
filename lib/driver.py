@@ -1,7 +1,7 @@
 # lib/driver.py
 
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Type
 
 from lira.arch_ser_yaml import read_arch
 from lira.arch_utils import build_arch_index
@@ -13,16 +13,20 @@ from lib.regfile import RegFileRegistry
 
 
 class Driver:
-    def __init__(self, ir_path: Path):
+    def __init__(self, ir_path: Path, inst_class: Type[Instruction] = Instruction):
+        """inst_class: class of the instructions, a generator may use its
+        subclass of Instruction"""
         self.arch = read_arch(ir_path)
         self.index = build_arch_index(self.arch)
 
         self.reg_files = RegFileRegistry.from_arch(self.arch)
         self.interfaces = InterfacesRegistry.from_arch(self.arch)
 
-        self.insts = self.process_instrs(self.arch.instructions)
+        self.insts = self.process_instrs(self.arch.instructions, inst_class)
 
-    def process_instrs(self, insns) -> List[Instruction]:
+    def process_instrs(
+        self, insns, inst_class: Type[Instruction] = Instruction
+    ) -> List[Instruction]:
         insts = list()
 
         for insn in insns:
@@ -40,7 +44,7 @@ class Driver:
                     "not found in the architecture"
                 ) from None
             body = sem.build(snippet.seq)
-            insts.append(Instruction(body, sem.inputs, insn))
+            insts.append(inst_class(body, sem.inputs, insn))
         return insts
 
     @staticmethod
