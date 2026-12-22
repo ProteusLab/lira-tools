@@ -495,11 +495,7 @@ def convert(ir_data):
                     name=reg["name"],
                     width=Shape(lanes_base=reg["size"]),
                     attributes=[
-                        (
-                            attr.ZERO_ATTR
-                            if a == "zero"
-                            else arch.Attribute(a, "")
-                        )
+                        (attr.ZERO_ATTR if a == "zero" else arch.Attribute(a, ""))
                         for a in attrs
                     ],
                 )
