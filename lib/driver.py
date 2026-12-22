@@ -14,8 +14,6 @@ from lib.regfile import RegFileRegistry
 
 class Driver:
     def __init__(self, ir_path: Path, inst_class: Type[Instruction] = Instruction):
-        """inst_class: class of the instructions, a generator may use its
-        subclass of Instruction"""
         self.arch = read_arch(ir_path)
         self.index = build_arch_index(self.arch)
 
