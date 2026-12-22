@@ -25,14 +25,28 @@ from utils.protea2lira.context import (
 )
 
 
+class Symbol(str):
+    """A Ruby symbol from the PIR"""
+
+    def __repr__(self):
+        return f":{super().__str__()}"
+
+
 def _normalize(node):
     if isinstance(node, dict):
         return dict((_normalize(k), _normalize(v)) for k, v in node.items())
     if isinstance(node, list):
         return [_normalize(item) for item in node]
     if isinstance(node, str) and node.startswith(":"):
-        return node[1:]
+        return Symbol(node[1:])
     return node
+
+
+_PROTEA_REG_ATTRS = {
+    Symbol("pc"): attr.PC_ATTR,
+    Symbol("zero"): attr.ZERO_ATTR,
+    Symbol("link"): attr.LINK_ATTR,
+}
 
 
 def resolve(node, scope):
@@ -390,7 +404,7 @@ def field_map(operand_map, operand_list, fields):
 
 
 def convert_instruction(ctx, instr):
-    name = instr["name"]
+    name = str(instr["name"])
     fields = instr.get("fields") or list()
     operand_map = instr.get("operand_map") or dict()
     operand_list = instr.get("operand_list") or list()
@@ -399,7 +413,7 @@ def convert_instruction(ctx, instr):
         find_operand_var(operand_map[operand]["tree"]) for operand in operand_list
     )
 
-    operand_names = list(var["name"] for var in operand_vars)
+    operand_names = list(str(var["name"]) for var in operand_vars)
     operand_sizes = list(width_of(var["type"]) for var in operand_vars)
 
     sem_builder = SnippetBuilder(name=name)
@@ -471,31 +485,31 @@ def convert_instruction(ctx, instr):
 
 
 def convert(ir_data):
-    arch_name = ir_data["instructions"][0]["feature"]
+    arch_name = str(ir_data["instructions"][0]["feature"])
     reg_files, pc_regs = dict(), set()
     pc = None
 
     for ir_rf in ir_data["regfiles"]:
-        rf_name = ir_rf["name"]
+        rf_name = str(ir_rf["name"])
 
         regs = []
 
         for reg in ir_rf["regs"]:
             attrs = reg.get("attrs") or list()
-            if "pc" in attrs:
+            if Symbol("pc") in attrs:
                 pc = arch.Register(
                     name="PC",
                     width=Shape(lanes_base=reg["size"]),
-                    attributes=[attr.PC_ATTR],
+                    attributes=[_PROTEA_REG_ATTRS[Symbol("pc")]],
                 )
                 pc_regs.add(reg["name"])
                 continue
             regs.append(
                 arch.Register(
-                    name=reg["name"],
+                    name=str(reg["name"]),
                     width=Shape(lanes_base=reg["size"]),
                     attributes=[
-                        (attr.ZERO_ATTR if a == "zero" else arch.Attribute(a, ""))
+                        _PROTEA_REG_ATTRS.get(a, arch.Attribute(str(a), ""))
                         for a in attrs
                     ],
                 )
@@ -511,8 +525,10 @@ def convert(ir_data):
 
     envs = list(
         arch.EnvironmentFunction(
-            name=entry["name"],
-            attributes=[arch.Attribute(a, "") for a in (entry.get("attrs") or list())],
+            name=str(entry["name"]),
+            attributes=[
+                arch.Attribute(str(a), "") for a in (entry.get("attrs") or list())
+            ],
             inputs=list(width_of(t) for t in entry["argument_types"]),
             outputs=list(width_of(t) for t in entry["return_types"]),
         )
