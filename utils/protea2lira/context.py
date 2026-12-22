@@ -38,11 +38,7 @@ class Context:
 
     def find_env(self, name, inputs, outputs):
         for env in self.envs:
-            if (
-                env.name == name
-                and list(env.inputs) == inputs
-                and list(env.outputs) == outputs
-            ):
+            if env.name == name and env.inputs == inputs and env.outputs == outputs:
                 return env
 
         raise ValueError(
