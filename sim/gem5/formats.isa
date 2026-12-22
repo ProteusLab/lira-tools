@@ -1,9 +1,4 @@
 // -*- mode:c++ -*-
-// lira-tools gem5 generator: static source, copied to the output as is.
-//
-// LiraInst instruction format: arguments are the op class and the code of the
-// StaticInst class generated in decoder.isa. LiraStaticInst, the base class of
-// the instructions, is defined by main.isa.
 
 def template LiraDeclare {{
     class %(class_name)s : public %(base_class)s {

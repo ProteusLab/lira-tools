@@ -23,8 +23,6 @@ from sim.gem5.interface import MemInterface
 
 
 def declare_out(node: EnvCall, code: str) -> str:
-    """Declares the output variable of an environment call, if any, before the
-    code of the call."""
     if node.out is not None:
         return f"{decl(node.out)}\n{code}"
     return code
@@ -32,11 +30,6 @@ def declare_out(node: EnvCall, code: str) -> str:
 
 @context("Atomic")
 class AtomicContext(BaseContext):
-    """execute(): the whole instruction at once, memory accesses included.
-
-    Atomic memory mode (AtomicSimpleCPU). The timing CPUs call it for the
-    instructions without memory accesses."""
-
     @emit(StmtKind.INPUT)
     def input(self, node: Input) -> str:
         # Operands are members of the instruction class. Register numbers are
@@ -65,11 +58,6 @@ class Phase(Enum):
 
 @context("Timing")
 class TimingContext(AtomicContext):
-    """initiateAcc() and completeAcc(): a memory access split into the request
-    and the response.
-
-    Timing memory mode (TimingSimpleCPU, MinorCPU, O3CPU)."""
-
     def __init__(self, phase: Phase):
         self.phase: Phase = phase
 
@@ -94,8 +82,6 @@ class BranchTargetContext(AtomicContext):
 
 
 class Gem5Emitter(BaseEmitter):
-    # Instruction format defined in formats.isa, and the value the decode
-    # block of decoder.isa switches over, defined in main.isa
     FORMAT = "LiraInst"
     DECODER_CALL = "LiraDecoderCall"
     # Static source of the instruction format

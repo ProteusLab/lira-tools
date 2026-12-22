@@ -1,6 +1,4 @@
 # sim/gem5/instruction.py
-# gem5 instruction: StaticInst properties and the nodes of every
-# method generated for it
 
 from typing import List, Optional, Tuple
 
@@ -82,9 +80,7 @@ class Gem5Instruction(Instruction):
 
         if not isinstance(self.mem.interface, Load):
             return self.execute, []
-
-        # Values computed before the access are lost between the two methods:
-        # recompute the ones used after it.
+        # Values computed before the access are lost by completeAcc(); recompute them
         live = {id(var) for node in after for var in node_uses(node)}
         recompute = []
         for node in reversed(before):
