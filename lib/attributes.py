@@ -10,8 +10,8 @@ class RegAttr(str, Enum):
     ZERO = "zero"
 
 
-PC_ATTR = Attribute(RegAttr.__name__, RegAttr.PC)
-ZERO_ATTR = Attribute(RegAttr.__name__, RegAttr.ZERO)
+PC_ATTR = Attribute(RegAttr.__name__, RegAttr.PC.value)
+ZERO_ATTR = Attribute(RegAttr.__name__, RegAttr.ZERO.value)
 
 
 def is_reg_attr(attr: Attribute, member: RegAttr) -> bool:

@@ -13,7 +13,7 @@ from lira.ir import Shape
 from lira.ir_builder import ArchBuilder, SnippetBuilder, Value
 from lira.ir_ops import BaseOp
 
-from lib.attributes import RegAttr
+import lib.attributes as attr
 from lira.arch import SnippetKind
 
 from utils.protea2lira.context import (
@@ -486,7 +486,7 @@ def convert(ir_data):
                 pc = arch.Register(
                     name="PC",
                     width=Shape(lanes_base=reg["size"]),
-                    attributes=[arch.Attribute(RegAttr.__name__, RegAttr.PC.value)],
+                    attributes=[attr.PC_ATTR],
                 )
                 pc_regs.add(reg["name"])
                 continue
@@ -495,11 +495,7 @@ def convert(ir_data):
                     name=reg["name"],
                     width=Shape(lanes_base=reg["size"]),
                     attributes=[
-                        (
-                            arch.Attribute(RegAttr.__name__, RegAttr.ZERO.value)
-                            if a == "zero"
-                            else arch.Attribute(a, "")
-                        )
+                        (attr.ZERO_ATTR if a == "zero" else arch.Attribute(a, ""))
                         for a in attrs
                     ],
                 )
