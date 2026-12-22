@@ -9,11 +9,13 @@ and O3).
 
 - [instruction.py](instruction.py) — instruction model: properties and the IR nodes of every generated method.
 - [properties.py](properties.py) — derivation of `StaticInst` flags and `OpClass` from the semantics.
-- [flags.py](flags.py) — `StaticInst` flags and op classes of gem5, kept in sync with `src/cpu/StaticInstFlags.py` and `src/cpu/FuncUnit.py`.
+- [flags.py](flags.py) — `StaticInst` flags of gem5, kept in sync with `src/cpu/StaticInstFlags.py`.
+- [func_unit.py](func_unit.py) — op classes of gem5, kept in sync with `src/cpu/FuncUnit.py`.
 - [interface.py](interface.py), [regfile.py](regfile.py) — gem5 bindings of environment functions and registers.
 - [emitter.py](emitter.py) — contexts rendering the method bodies, and the artifacts.
 - [isa.py](isa.py) — target-specific parts of the description: namespace, base class, gem5 files to include.
-- [templates](templates) — Jinja2 templates for `main.isa`, `formats.isa` and `decoder.isa`.
+- [templates](templates) — Jinja2 templates for `main.isa` and `decoder.isa`.
+- [formats.isa](formats.isa) — `LiraInst` instruction format, a static source copied to the output.
 - [target](target) — target-specific bindings.
 
 ## Generate sources
@@ -31,7 +33,7 @@ gem5 description uses them:
 | File | Directory in the build tree | Content |
 | ---- | --------------------------- | ------- |
 | `main.isa` | `sim/gem5` (`GEM5_OUT_DIR`) | entry point of the ISA description |
-| `formats.isa` | `sim/gem5` (`GEM5_OUT_DIR`) | `LiraInst` instruction format |
+| `formats.isa` | `sim/gem5` (`GEM5_OUT_DIR`) | `LiraInst` instruction format (copy of the static source) |
 | `decoder.isa` | `sim/gem5` (`GEM5_OUT_DIR`) | instruction classes and the decode block |
 | `decoder.hh/cc`, `isa.hh` | `decoder` (`DECODER_OUT_DIR`) | instruction decoder |
 | `base_ops.hh/cc` | `cpp` (`CPP_OUT_DIR`) | base operations |

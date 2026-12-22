@@ -11,14 +11,16 @@
   {{ close }}
 {%- endmacro -%}
 
-{#- Method of the instruction class returning a Fault. -#}
+{#- Method of the instruction class returning a Fault. The fault of every
+    memory access is assigned to the variable declared first. -#}
 {%- macro method(inst, name, args, body) -%}
   Fault {{ inst.name }}::{{ name }}({{ args }}) const
   {
+    Fault fault = NoFault;
   {%- if body %}
     {{ body | trim | indent(4) }}
   {%- endif %}
-    return NoFault;
+    return fault;
   }
 {%- endmacro -%}
 
@@ -31,8 +33,8 @@
   RegId destRegIdxArr[{{ inst.num_dst }}];
 {%- endmacro -%}
 
-{#- Constructor body: operands (decoded by lira-tools decoder), register wiring
-    and flags. -#}
+{#- Constructor body: operands (decoded by lira-tools decoder), registers read
+    and written by the instruction, and flags. -#}
 {%- macro memb_defs(inst) -%}
   {%- if inst.operands %}
   const auto {{ insn }} = *prot::decoder::decode(machInst);
@@ -41,7 +43,14 @@
   {{ op.name }} = {{ operand(loop.index0) }};
   {%- endfor %}
   {%- for reg in inst.regs %}
-  {{ reg.rf.wiring(reg) | trim | indent(2) }}
+  {%- if reg.src_pos is not none %}
+  setSrcRegIdx({{ reg.src_pos }}, {{ reg.rf.reg_id(reg) }});
+  _numSrcRegs++;
+  {%- endif %}
+  {%- if reg.dst_pos is not none %}
+  setDestRegIdx({{ reg.dst_pos }}, {{ reg.rf.reg_id(reg) }});
+  _numDestRegs++;
+  {%- endif %}
   {%- endfor %}
   {%- for flag in inst.flags %}
   flags[{{ flag }}] = true;
@@ -91,9 +100,10 @@
 
 decode {{ decoder_call }} default Unknown::unknown() {
   format {{ format }} {
+    {#- The decoder numbers the instructions (prot::isa::Opcode) in this order #}
     {%- for inst in insts %}
 
-    {{ inst.inst_id }}: {{ inst.name }}(
+    {{ loop.index0 }}: {{ inst.name }}(
       op_class = {{ open }} {{ inst.op_class }} {{ close }},
       {{ snippet("memb_decls", memb_decls(inst)) | indent(4) }},
       {{ snippet("memb_defs", memb_defs(inst)) | indent(4) }},

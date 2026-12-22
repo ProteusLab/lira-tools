@@ -6,7 +6,8 @@ from lib.nodes import ReadReg, WriteReg, render_nodes
 from lira.arch import EnvironmentFunction
 
 from sim.gem5.emitter import AtomicContext, BranchTargetContext, Phase, TimingContext
-from sim.gem5.flags import Flag, OpClass
+from sim.gem5.flags import Flag
+from sim.gem5.func_unit import OpClass
 
 SERIALIZE = {Flag.IsSerializeAfter, Flag.IsNonSpeculative}
 
@@ -68,6 +69,11 @@ def test_return_address_stack_hints(insts):
         "if ((rs1 == 1 || rs1 == 5) && (!(rd == 1 || rd == 5) || rs1 != rd))"
         " flags[IsReturn] = true;"
     )
+
+
+def test_no_link_registers(insts_without_links):
+    assert insts_without_links["jal"].cond_flags == []
+    assert insts_without_links["jalr"].cond_flags == []
 
 
 def test_operand_counts(insts):
@@ -132,7 +138,8 @@ def test_memory_contexts(insts):
     load, store = insts["lw"], insts["sw"]
     assert "readMemAtomicLE(" in render_nodes(load.execute, AtomicContext())
     initiate = render_nodes(load.initiate_acc, TimingContext(Phase.INITIATE))
-    assert "return initiateMemRead(" in initiate
+    assert "fault = initiateMemRead(" in initiate
+    assert "return initiateMemRead(" not in initiate
     complete = render_nodes(load.complete_acc, TimingContext(Phase.COMPLETE))
     assert "getMemLE(pkt, " in complete
     assert "readMemAtomicLE(" not in complete

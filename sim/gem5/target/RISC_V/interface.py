@@ -41,7 +41,7 @@ class Breakpoint(Gem5Interface):
 return std::make_shared<BreakpointFault>(xc->pcState(), virtualized);"""
 
 
-# Bindings of the IR environment functions
+# Protea ADL bindings
 interface_serves("readMem8")(Load)
 interface_serves("readMem16")(Load)
 interface_serves("readMem32")(Load)

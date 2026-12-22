@@ -31,5 +31,10 @@ namespace {{ isa.namespace }};
 ##include "{{ path }}"
 {%- endfor %}
 
+// Base class of the instructions of formats.isa
+output header {{ open }}
+using LiraStaticInst = {{ isa.base_class }};
+{{ close }};
+
 ##include "formats.isa"
 ##include "decoder.isa"

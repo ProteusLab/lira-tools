@@ -37,13 +37,16 @@ def test_main(emitter):
     assert '#include "arch/riscv/lira/decoder.hh"' in main
     assert '#include "arch/riscv/lira/base_ops.hh"' in main
     assert "#define LiraDecoderCall [&] {" in main
+    assert "using LiraStaticInst = RiscvStaticInst;" in main
     assert "{%" not in main
 
 
 def test_format(emitter, isa):
     formats = emitter.artifacts()[Path("formats.isa")]
+    # Static source, copied as is
+    assert formats == emitter.FORMATS.read_text()
     assert "def format LiraInst(op_class, memb_decls, memb_defs, meth_decls," in formats
-    assert "base_class = 'RiscvStaticInst'" in formats
+    assert "base_class = 'LiraStaticInst'" in formats
     assert formats.count("{{") == formats.count("}}") == 5
     # The format and the switched value used by decoder.isa
     assert "decode LiraDecoderCall default Unknown::unknown() {" in isa
@@ -89,6 +92,11 @@ def test_constructor(isa):
 def test_methods(isa, name, has_acc, has_branch_target):
     code = instruction(isa, name)
     assert f"Fault {name}::execute(" in code
+    # Every method declares the fault first and returns it
+    methods = 1 + 2 * has_acc
+    assert code.count("Fault fault = NoFault;") == methods
+    assert len(re.findall(r"^ *return fault;$", code, re.M)) == methods
+    assert "return NoFault;" not in code
     for method in ("initiateAcc", "completeAcc"):
         assert (f"Fault {method}(" in code) == has_acc
         assert (f"{name}::{method}(" in code) == has_acc

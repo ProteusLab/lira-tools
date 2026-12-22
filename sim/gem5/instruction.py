@@ -2,32 +2,35 @@
 # gem5 instruction: StaticInst properties and the nodes of every
 # method generated for it
 
-from typing import List, Optional, Set, Tuple
+from typing import List, Optional, Tuple
+
+from lira.arch import Instruction as ArchInstruction
 
 from lib.instruction import Instruction
 from lib.nodes import EnvCall
-from lib.operand import Variable
+from lib.operand import Operand, Variable
 from lib.regfile import Register
 
-from sim.gem5.flags import OpClass
+from sim.gem5.func_unit import OpClass
 from sim.gem5.interface import Load, MemInterface
 from sim.gem5.properties import analyze, node_def, node_uses
 
 
 class Gem5Instruction(Instruction):
+    """Created by Driver (inst_class) for every instruction of the IR."""
+
     def __init__(
         self,
-        inst_id: int,
-        inst: Instruction,
-        link_registers: Set[int],
+        sem: List[object],
+        operands: List[Operand],
+        base: ArchInstruction,
     ):
-        super().__init__(inst.sem, inst.operands, inst.base)
-        self.inst_id: int = inst_id
+        super().__init__(sem, operands, base)
 
         self.execute: List[object] = list(self.sem)
         properties = analyze(self.execute, self.ilen)
         self.op_class: OpClass = properties.gem5_op_class()
-        self.flags, self.cond_flags = properties.gem5_flags(link_registers)
+        self.flags, self.cond_flags = properties.gem5_flags()
         self.control = properties.control
 
         self.mem: Optional[EnvCall] = self._find_mem()

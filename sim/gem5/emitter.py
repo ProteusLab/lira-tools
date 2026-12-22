@@ -4,7 +4,7 @@
 
 from enum import Enum
 from pathlib import Path
-from typing import Dict, List, Set
+from typing import Dict, List
 
 import cpp.base_ops
 import cpp.nodes
@@ -19,7 +19,15 @@ from lira.ir_std import StmtKind
 
 from sim.gem5.instruction import Gem5Instruction
 from sim.gem5.isa import Gem5ISADescCtx
-from sim.gem5.interface import GetPC, MemInterface
+from sim.gem5.interface import MemInterface
+
+
+def declare_out(node: EnvCall, code: str) -> str:
+    """Declares the output variable of an environment call, if any, before the
+    code of the call."""
+    if node.out is not None:
+        return f"{decl(node.out)}\n{code}"
+    return code
 
 
 @context("Atomic")
@@ -28,9 +36,6 @@ class AtomicContext(BaseContext):
 
     Atomic memory mode (AtomicSimpleCPU). The timing CPUs call it for the
     instructions without memory accesses."""
-
-    def call(self, node: EnvCall) -> str:
-        return node.interface(node.inputs, node.out)
 
     @emit(StmtKind.INPUT)
     def input(self, node: Input) -> str:
@@ -50,10 +55,7 @@ class AtomicContext(BaseContext):
 
     @emit(StmtKind.ENV)
     def env(self, node: EnvCall) -> str:
-        code = self.call(node)
-        if node.out is not None:
-            return f"{decl(node.out)}\n{code}"
-        return code
+        return declare_out(node, node.interface(node.inputs, node.out))
 
 
 class Phase(Enum):
@@ -71,42 +73,44 @@ class TimingContext(AtomicContext):
     def __init__(self, phase: Phase):
         self.phase: Phase = phase
 
-    def call(self, node: EnvCall) -> str:
+    @emit(StmtKind.ENV)
+    def env(self, node: EnvCall) -> str:
         if not isinstance(node.interface, MemInterface):
-            return super().call(node)
+            return super().env(node)
         if self.phase is Phase.INITIATE:
-            return node.interface.initiate(node.inputs, node.out)
-        return node.interface.complete(node.out)
+            code = node.interface.initiate(node.inputs, node.out)
+        else:
+            code = node.interface.complete(node.out)
+        return declare_out(node, code)
 
 
 @context("BranchTarget")
 class BranchTargetContext(AtomicContext):
     """branchTarget(): there is no ExecContext, the PC is the argument."""
 
-    def call(self, node: EnvCall) -> str:
-        if isinstance(node.interface, GetPC):
-            return f"{node.out} = branch_pc.instAddr();"
-        return super().call(node)
+    @emit(StmtKind.ENV, "getPC")
+    def get_pc(self, node: EnvCall) -> str:
+        return declare_out(node, f"{node.out} = branch_pc.instAddr();")
 
 
 class Gem5Emitter(BaseEmitter):
-    # Instruction format of formats and the value the decode block of
-    # decoder.isa switches over, defined in main.isa
+    # Instruction format defined in formats.isa, and the value the decode
+    # block of decoder.isa switches over, defined in main.isa
     FORMAT = "LiraInst"
     DECODER_CALL = "LiraDecoderCall"
+    # Static source of the instruction format
+    FORMATS = Path(__file__).parent / "formats.isa"
 
     def __init__(
         self,
         driver,
-        link_registers: Set[int],
         isa: Gem5ISADescCtx,
     ):
         super().__init__(driver, Path(__file__).parent / "templates")
         self.isa: Gem5ISADescCtx = isa
-        self.insts: List[Gem5Instruction] = [
-            Gem5Instruction(inst_id, inst, link_registers)
-            for inst_id, inst in enumerate(driver.insts)
-        ]
+        if not all(isinstance(inst, Gem5Instruction) for inst in driver.insts):
+            raise TypeError("the driver must be created with Gem5Instruction")
+        self.insts: List[Gem5Instruction] = driver.insts
 
     def artifacts(self) -> Dict[Path, str]:
         names = dict(isa=self.isa, format=self.FORMAT, decoder_call=self.DECODER_CALL)
@@ -114,9 +118,7 @@ class Gem5Emitter(BaseEmitter):
             Path("main.isa"): self._templates.render(
                 name=Path("main.isa.jinja"), **names
             ),
-            Path("formats.isa"): self._templates.render(
-                name=Path("formats.isa.jinja"), **names
-            ),
+            Path("formats.isa"): self.FORMATS.read_text(),
             Path("decoder.isa"): self._templates.render(
                 name=Path("decoder.isa.jinja"),
                 **names,
