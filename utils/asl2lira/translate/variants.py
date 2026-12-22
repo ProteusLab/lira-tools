@@ -12,10 +12,13 @@ from asl2lira.ast.enums import AslValKind
 from asl2lira.errors import AslUnsupportedError
 
 from asl2lira.translate.const_fold import _type_width_static, eval_const
-from asl2lira.translate.helpers import (FLAG_NAMES, FORCE_SUFFIX_FIELDS,
-                                        WIDTH_NAMES, _BITCALLS)
+from asl2lira.translate.helpers import (
+    FLAG_NAMES,
+    FORCE_SUFFIX_FIELDS,
+    WIDTH_NAMES,
+    _BITCALLS,
+)
 from asl2lira.translate.translator import FunctionFactory, Translator
-
 
 # ---------------------------------------------------------------------------
 # variants
@@ -26,8 +29,7 @@ def _expr_field(expr: A.Expr) -> Optional[str]:
         return expr.name
     if isinstance(expr, A.Slice) and len(expr.slices) == 1:
         return _expr_field(expr.e)
-    if isinstance(expr, A.Call) and expr.name in ("UInt", "SInt") \
-            and expr.args:
+    if isinstance(expr, A.Call) and expr.name in ("UInt", "SInt") and expr.args:
         return _expr_field(expr.args[0])
     return None
 
@@ -64,10 +66,13 @@ def _bitcall(x, fw, local_map, visited=None):
             if a.name in local_map:
                 if a.name in visited:
                     return None
-                return _bitcall(local_map[a.name], fw, local_map,
-                                visited | {a.name})
-        if isinstance(a, A.Slice) and isinstance(a.e, A.Var) \
-                and a.e.name in fw and len(a.slices) == 1:
+                return _bitcall(local_map[a.name], fw, local_map, visited | {a.name})
+        if (
+            isinstance(a, A.Slice)
+            and isinstance(a.e, A.Var)
+            and a.e.name in fw
+            and len(a.slices) == 1
+        ):
             s = a.slices[0]
             if isinstance(s, A.SliceRange):
                 lo, hi = s.lo, s.hi
@@ -113,11 +118,11 @@ def _opts_from_width_init(e, fw, local_map, opts):
     if bc is not None:
         name, f, off, subw = bc
         if f in fw and f not in opts and name != "HighestSetBit":
-            # HighestSetBitNZ/LowestSetBit(NZ): 
+            # HighestSetBitNZ/LowestSetBit(NZ):
             # bit k+off set, bits above clear, lower bits free
-            opts[f] = [(1 << (k + off),
-                        ((1 << (k + 1)) - 1) << off)
-                       for k in range(subw)]
+            opts[f] = [
+                (1 << (k + off), ((1 << (k + 1)) - 1) << off) for k in range(subw)
+            ]
     else:
         for f in sorted(_fields_of(e, fw, local_map)):
             if f in fw and f not in opts:
@@ -128,7 +133,7 @@ def _width_field_options(decode_stmts, enc):
     """Options of the width-driving fields: {field: [(value, mask), ...]}."""
     fw = {f.name: f.width for f in enc.fields}
 
-    # locals: name -> defining init expr 
+    # locals: name -> defining init expr
     # For chains like:
     #   size = LowestSetBit(imm5);
     #   esize = 8 << UInt(size);
@@ -262,17 +267,21 @@ def translate_instruction(
                     del opts[f]  # fully fixed by the tree
                     continue
                 if f in base_masks:
-                    opts[f] = [(v, m) for v, m in options
-                               if (v & base_masks[f])
-                               == (base_consts.get(f, 0) & base_masks[f])]
+                    opts[f] = [
+                        (v, m)
+                        for v, m in options
+                        if (v & base_masks[f])
+                        == (base_consts.get(f, 0) & base_masks[f])
+                    ]
             for c2, m2 in _enum_combos(opts):
                 consts = {**base_consts, **c2}
                 masks = {**base_masks, **m2}
                 # verify the tree path predicates against this combo
                 if not _leaf_matches(leaf, consts):
                     continue
-                folded = _fold_decode(decode_stmts, dict(consts), enums,
-                                      widths, dict(masks))
+                folded = _fold_decode(
+                    decode_stmts, dict(consts), enums, widths, dict(masks)
+                )
                 if folded is None:
                     continue  # statically UNDEFINED/SEE variant
                 consts = folded
@@ -288,9 +297,21 @@ def translate_instruction(
                 if name in seen:
                     continue
                 seen.add(name)
-                _emit_variant(inst, enc, leaf, consts, masks, part, mask,
-                              suffix, arch_builder, enums, env_funcs,
-                              factory, used_ops)
+                _emit_variant(
+                    inst,
+                    enc,
+                    leaf,
+                    consts,
+                    masks,
+                    part,
+                    mask,
+                    suffix,
+                    arch_builder,
+                    enums,
+                    env_funcs,
+                    factory,
+                    used_ops,
+                )
 
 
 def _leaf_matches(leaf, consts: dict[str, int]) -> bool:
@@ -339,8 +360,21 @@ def _skip_folded(stmts, consts: dict[str, int], enums: dict[str, int]) -> list:
     return out
 
 
-def _emit_variant(inst, enc, leaf, consts, masks, part, mask, suffix,
-                  arch_builder, enums, env_funcs, factory, used_ops):
+def _emit_variant(
+    inst,
+    enc,
+    leaf,
+    consts,
+    masks,
+    part,
+    mask,
+    suffix,
+    arch_builder,
+    enums,
+    env_funcs,
+    factory,
+    used_ops,
+):
     base = enc.name + suffix
     decode_stmts = (enc.decode or []) + (inst.postdecode or [])
 
@@ -363,9 +397,16 @@ def _emit_variant(inst, enc, leaf, consts, masks, part, mask, suffix,
 
     # --- decode snippet (one per variant, N outputs = operands) --------------
     sb = SnippetBuilder(name=f"{base}_decode")
-    t = Translator(sb=sb, consts=dict(consts), env_funcs=env_funcs,
-                   enums=enums, sys_regs=factory.sys_regs, factory=factory,
-                   globals_=factory.globals_, allow_arbitrary=True)
+    t = Translator(
+        sb=sb,
+        consts=dict(consts),
+        env_funcs=env_funcs,
+        enums=enums,
+        sys_regs=factory.sys_regs,
+        factory=factory,
+        globals_=factory.globals_,
+        allow_arbitrary=True,
+    )
     op_width = dict(zip(operand_names, operand_sizes))
 
     for k, v in consts.items():
@@ -397,9 +438,16 @@ def _emit_variant(inst, enc, leaf, consts, masks, part, mask, suffix,
 
     # --- semantic snippet -----------------------------------------------------
     sb = SnippetBuilder(name=f"{base}_semantic")
-    t = Translator(sb=sb, consts=dict(consts), env_funcs=env_funcs,
-                   enums=enums, sys_regs=factory.sys_regs, factory=factory,
-                   globals_=factory.globals_, allow_arbitrary=True)
+    t = Translator(
+        sb=sb,
+        consts=dict(consts),
+        env_funcs=env_funcs,
+        enums=enums,
+        sys_regs=factory.sys_regs,
+        factory=factory,
+        globals_=factory.globals_,
+        allow_arbitrary=True,
+    )
 
     for i, (name, size) in enumerate(zip(operand_names, operand_sizes)):
         inp = sb.input(i, size)
@@ -407,9 +455,11 @@ def _emit_variant(inst, enc, leaf, consts, masks, part, mask, suffix,
         t.value_types[name] = AslValKind.INT if size == 32 else AslValKind.BITS
 
     # vector context (SVE/NEON lane loops)
-    if (inst.execute is not None
-            and any(isinstance(s, A.For) for s in inst.execute)
-            and consts.get("elements") != 1):
+    if (
+        inst.execute is not None
+        and any(isinstance(s, A.For) for s in inst.execute)
+        and consts.get("elements") != 1
+    ):
         esize = consts.get("esize")
         if esize is None:
             raise AslUnsupportedError("vector loop without esize", enc.pos)
@@ -452,5 +502,3 @@ def _emit_variant(inst, enc, leaf, consts, masks, part, mask, suffix,
     )
 
     arch_builder.add_instruction(instr)
-
-

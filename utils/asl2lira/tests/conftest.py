@@ -41,8 +41,7 @@ def build_arch(decls, targets, tmp_path_factory):
     from asl2lira import main as ASL_MAIN
     from lira.arch_ser_yaml import read_arch
 
-    decls = [d for d in decls
-             if not isinstance(d, A.Instruction) or d.name in targets]
+    decls = [d for d in decls if not isinstance(d, A.Instruction) or d.name in targets]
     if not any(isinstance(d, A.Instruction) for d in decls):
         pytest.skip("no target instructions in ASL dir")
     yaml_path = tmp_path_factory.mktemp("lira") / "arch.yaml"

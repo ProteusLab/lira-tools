@@ -5,10 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional, Union
 
-
 # ---------------------------------------------------------------------------
 # Expressions
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class Literal:
@@ -121,6 +121,7 @@ class Record:  # record constructor: Name{f=expr, ...} or Name{-}
 # Slices
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class SliceSingle:
     e: "Expr"
@@ -154,6 +155,7 @@ SliceSpec = Union[SliceSingle, SliceRange, SliceLength, SliceStar]
 # ---------------------------------------------------------------------------
 # Patterns
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class PatSingle:
@@ -203,6 +205,7 @@ PatternAtom = Union[PatSingle, PatMask, PatAll, PatRange, PatLeq, PatGeq, PatTup
 # ---------------------------------------------------------------------------
 # Types
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class IntConstraint:
@@ -304,13 +307,27 @@ class TypedField:
     pos: Optional[tuple] = None
 
 
-Type = Union[TInt, TReal, TBool, TString, TBit, TBits, TTuple, TNamed, TArray,
-            TEnum, TRecord, TCollection, TException]
+Type = Union[
+    TInt,
+    TReal,
+    TBool,
+    TString,
+    TBit,
+    TBits,
+    TTuple,
+    TNamed,
+    TArray,
+    TEnum,
+    TRecord,
+    TCollection,
+    TException,
+]
 
 
 # ---------------------------------------------------------------------------
 # Left-hand-side expressions
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class FieldAccess:
@@ -367,6 +384,7 @@ LExpr = Union[LVar, LTuple, LDiscard, LCall, LSetFields]
 # ---------------------------------------------------------------------------
 # Statements
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class Decl:
@@ -494,13 +512,30 @@ class DirectiveStmt:  # __field/__encoding/__UNPREDICTABLE etc. in decode trees
     pos: Optional[tuple] = None
 
 
-Stmt = Union[Decl, Assign, CallStmt, Return, AssertStmt, Pass, Unreachable,
-             Throw, Print, Pragma, If, Case, For, While, Repeat, DirectiveStmt]
+Stmt = Union[
+    Decl,
+    Assign,
+    CallStmt,
+    Return,
+    AssertStmt,
+    Pass,
+    Unreachable,
+    Throw,
+    Print,
+    Pragma,
+    If,
+    Case,
+    For,
+    While,
+    Repeat,
+    DirectiveStmt,
+]
 
 
 # ---------------------------------------------------------------------------
 # Top-level declarations
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class Param:
@@ -513,11 +548,11 @@ class Param:
 class FuncDecl:
     name: str
     params: list[Param]  # {} type parameters
-    args: list[Param]    # () value arguments
+    args: list[Param]  # () value arguments
     return_type: Optional[Type]
     body: list[Stmt]
     qualifier: Optional[str] = None  # pure | readonly | noreturn
-    override: Optional[str] = None   # impdef | implementation
+    override: Optional[str] = None  # impdef | implementation
     recurse_limit: Optional[Expr] = None
     pos: Optional[tuple] = None
 
@@ -562,6 +597,7 @@ class AccessorDecl:
 # ---------------------------------------------------------------------------
 # mra_tools directive declarations
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class FieldDecl:
@@ -616,5 +652,20 @@ class AslFile:
     pos: Optional[tuple] = None
 
 
-Expr = Union[Literal, Var, Unop, Binop, Cond, Tuple, Slice, GetArray, GetField,
-             GetFields, Call, ATC, Arbitrary, Pattern, Record]
+Expr = Union[
+    Literal,
+    Var,
+    Unop,
+    Binop,
+    Cond,
+    Tuple,
+    Slice,
+    GetArray,
+    GetField,
+    GetFields,
+    Call,
+    ATC,
+    Arbitrary,
+    Pattern,
+    Record,
+]

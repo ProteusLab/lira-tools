@@ -9,16 +9,18 @@ from asl2lira.errors import AslUnsupportedError
 from asl2lira.translate.helpers import _BITCALLS, _lit_int, _pat_mask
 
 
-
 class ConstFolder:
     """Const-evaluator for ASL expressions."""
 
     __slots__ = ("consts", "enums", "widths", "masks")
 
-    def __init__(self, consts: dict[str, int],
-                 enums: Optional[dict[str, int]] = None,
-                 widths: Optional[dict[str, int]] = None,
-                 masks: Optional[dict[str, int]] = None):
+    def __init__(
+        self,
+        consts: dict[str, int],
+        enums: Optional[dict[str, int]] = None,
+        widths: Optional[dict[str, int]] = None,
+        masks: Optional[dict[str, int]] = None,
+    ):
         self.consts = consts
         self.enums = enums
         self.widths = widths
@@ -87,8 +89,7 @@ class ConstFolder:
         r = self(expr.right)
         if l is None or r is None:
             return None
-        rw = self._expr_width(expr.right) \
-            if expr.op == AslBinop.BV_CONCAT else None
+        rw = self._expr_width(expr.right) if expr.op == AslBinop.BV_CONCAT else None
         return expr.op.fold(l, r, rw)
 
     def _cond(self, expr: A.Cond) -> Optional[int]:
@@ -114,11 +115,13 @@ class ConstFolder:
             span = None
             if isinstance(arg, A.Var):
                 fname = arg.name
-                span = (1 << self.widths.get(fname, 32)) - 1 \
-                    if self.widths else None
-            elif isinstance(arg, A.Slice) and isinstance(arg.e, A.Var) \
-                    and len(arg.slices) == 1 \
-                    and isinstance(arg.slices[0], A.SliceRange):
+                span = (1 << self.widths.get(fname, 32)) - 1 if self.widths else None
+            elif (
+                isinstance(arg, A.Slice)
+                and isinstance(arg.e, A.Var)
+                and len(arg.slices) == 1
+                and isinstance(arg.slices[0], A.SliceRange)
+            ):
                 lo, hi = self._range(arg.slices[0])
                 if lo is not None:
                     fname = arg.e.name
@@ -139,9 +142,13 @@ class ConstFolder:
         return (v & -v).bit_length() - 1
 
     def _slice(self, expr: A.Slice) -> Optional[int]:
-        if (isinstance(expr.e, A.Var) and self.masks
-                and expr.e.name in self.masks and expr.e.name in self.widths
-                and expr.e.name in self.consts):
+        if (
+            isinstance(expr.e, A.Var)
+            and self.masks
+            and expr.e.name in self.masks
+            and expr.e.name in self.widths
+            and expr.e.name in self.consts
+        ):
             m = self.masks[expr.e.name]
             w = self.widths[expr.e.name]
             if m != (1 << w) - 1 and len(expr.slices) == 1:
@@ -216,28 +223,27 @@ class ConstFolder:
                 return 32
             if expr.kind == AslLitKind.BOOL:
                 return 1
-        if isinstance(expr, A.Var) and self.widths \
-                and expr.name in self.widths:
+        if isinstance(expr, A.Var) and self.widths and expr.name in self.widths:
             return self.widths[expr.name]
         if isinstance(expr, A.Slice) and len(expr.slices) == 1:
             s = expr.slices[0]
             if isinstance(s, A.SliceSingle):
                 return 1
             if isinstance(s, A.SliceRange):
-                if isinstance(s.lo, A.Literal) \
-                        and isinstance(s.hi, A.Literal):
-                    lo = int(s.lo.value) if isinstance(s.lo.value, str) \
-                        else s.lo.value
-                    hi = int(s.hi.value) if isinstance(s.hi.value, str) \
-                        else s.hi.value
+                if isinstance(s.lo, A.Literal) and isinstance(s.hi, A.Literal):
+                    lo = int(s.lo.value) if isinstance(s.lo.value, str) else s.lo.value
+                    hi = int(s.hi.value) if isinstance(s.hi.value, str) else s.hi.value
                     return max(lo, hi) - min(lo, hi) + 1
         return 32
 
 
-def eval_const(expr: A.Expr, consts: dict[str, int],
-               enums: Optional[dict[str, int]] = None,
-               widths: Optional[dict[str, int]] = None,
-               masks: Optional[dict[str, int]] = None) -> Optional[int]:
+def eval_const(
+    expr: A.Expr,
+    consts: dict[str, int],
+    enums: Optional[dict[str, int]] = None,
+    widths: Optional[dict[str, int]] = None,
+    masks: Optional[dict[str, int]] = None,
+) -> Optional[int]:
     """Try to evaluate *expr* to a constant integer.  Returns None if not const."""
     return ConstFolder(consts, enums, widths, masks)(expr)
 
@@ -266,8 +272,9 @@ def _type_width_static(ty: A.Type, consts: dict[str, int]) -> int:
     raise AslUnsupportedError(f"type {ty}")
 
 
-def type_width(ty: A.Type, consts: dict[str, int],
-               enums: Optional[dict[str, int]] = None) -> int:
+def type_width(
+    ty: A.Type, consts: dict[str, int], enums: Optional[dict[str, int]] = None
+) -> int:
     """Bit width of an ASL type for env-function signatures."""
     if isinstance(ty, A.TInt):
         return 32

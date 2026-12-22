@@ -20,7 +20,9 @@ begin
     let d : integer = {src};
 end;
 """,
-        A.FuncDecl, "_t")
+        A.FuncDecl,
+        "_t",
+    )
     s = d.body[0]
     assert isinstance(s, A.Decl), s
     return s.init
@@ -33,7 +35,9 @@ begin
 {src}
 end;
 """,
-        A.FuncDecl, "_t")
+        A.FuncDecl,
+        "_t",
+    )
     return d.body
 
 
@@ -167,14 +171,21 @@ def test_func_shift_reg():
 
 
 def test_instruction_zipq2():
-    d = first_decl(ZIPQ2, A.Instruction,
-                   "A64_sve_sve_perm_quads_b_sve_int_perm_binquads_zipq2_z_zz_")
+    d = first_decl(
+        ZIPQ2,
+        A.Instruction,
+        "A64_sve_sve_perm_quads_b_sve_int_perm_binquads_zipq2_z_zz_",
+    )
     assert len(d.encodings) == 1
     enc = d.encodings[0]
     assert enc.instruction_set == "A64"
     assert [(f.name, f.msb, f.width) for f in enc.fields] == [
-        ("size", 22, 2), ("Zm", 16, 5), ("H", 10, 1),
-        ("Zn", 5, 5), ("Zd", 0, 5)]
+        ("size", 22, 2),
+        ("Zm", 16, 5),
+        ("H", 10, 1),
+        ("Zn", 5, 5),
+        ("Zd", 0, 5),
+    ]
     assert enc.opcode == "01000100 xx0xxxxx 11100xxx xxxxxxxx"
     # decode body: If + EndOfDecode + 5 lets
     assert len(enc.decode) == 6
@@ -325,11 +336,14 @@ def test_expr_cmp_chain_nested_parens():
 def test_expr_int_constraint_range():
     e = stmt_expr("x")
     assert isinstance(e, A.Var)
-    d = first_decl("""func _t() => integer
+    d = first_decl(
+        """func _t() => integer
 begin
     let a : integer{30, 34} = 1;
 end;""",
-                   A.FuncDecl, "_t")
+        A.FuncDecl,
+        "_t",
+    )
     ty = d.body[0].ty
     assert len(ty.constraints) == 2
     assert ty.constraints[0].kind == "exact"
@@ -412,8 +426,11 @@ def test_top_decl_constant():
 
 
 def test_top_decl_type_enum():
-    d = first_decl("""type ShiftType of enumeration {ShiftType_LSL, ShiftType_LSR};""",
-                   A.TypeDecl, "ShiftType")
+    d = first_decl(
+        """type ShiftType of enumeration {ShiftType_LSL, ShiftType_LSR};""",
+        A.TypeDecl,
+        "ShiftType",
+    )
     assert isinstance(d.ty, A.TEnum)
     assert d.ty.items == ["ShiftType_LSL", "ShiftType_LSR"]
 
@@ -439,10 +456,13 @@ end;
 
 
 def test_top_decl_impdef_func():
-    d = first_decl("""impdef func TraceUnitFlush()
+    d = first_decl(
+        """impdef func TraceUnitFlush()
 begin
     return;
 end;""",
-                   A.FuncDecl, "TraceUnitFlush")
+        A.FuncDecl,
+        "TraceUnitFlush",
+    )
     assert d.override == "impdef"
     assert d.return_type is None

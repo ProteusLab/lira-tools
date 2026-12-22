@@ -9,8 +9,7 @@ def _lit(v, w=1):
 
 
 def test_children_skips_pos_and_filters_leaves():
-    n = A.Decl(kind="let", names=["x", None], ty=None,
-               init=_lit(1), pos=(1, 1))
+    n = A.Decl(kind="let", names=["x", None], ty=None, init=_lit(1), pos=(1, 1))
     kids = list(av.children(n))
     assert kids == [_lit(1)]
 
@@ -23,10 +22,12 @@ def test_children_list_items_yielded_in_order():
 
 def test_iter_nodes_pre_order():
     # Binop(ADD, Var a, Binop(SUB, Var b, Lit 1))
-    root = A.Binop(op="ADD", left=A.Var("a", pos=(0, 0)),
-                   right=A.Binop(op="SUB", left=A.Var("b", pos=(0, 0)),
-                                 right=_lit(1), pos=(0, 0)),
-                   pos=(0, 0))
+    root = A.Binop(
+        op="ADD",
+        left=A.Var("a", pos=(0, 0)),
+        right=A.Binop(op="SUB", left=A.Var("b", pos=(0, 0)), right=_lit(1), pos=(0, 0)),
+        pos=(0, 0),
+    )
     nodes = list(av.iter_nodes(root))
     assert len(nodes) == 5
     assert nodes[0] is root
@@ -51,19 +52,21 @@ def test_iter_nodes_nested_containers():
     ifn = A.If(
         cond=A.Var("c", pos=(0, 0)),
         then=[A.Var("t", pos=(0, 0))],
-        elsifs=[(A.Var("e1", pos=(0, 0)),
-                 [A.Var("s1", pos=(0, 0))])],
+        elsifs=[(A.Var("e1", pos=(0, 0)), [A.Var("s1", pos=(0, 0))])],
         else_=[A.Var("s2", pos=(0, 0))],
-        pos=(0, 0))
+        pos=(0, 0),
+    )
     names = [n.name for n in av.iter_nodes(ifn) if isinstance(n, A.Var)]
     assert names == ["c", "t", "e1", "s1", "s2"]
 
 
 def test_iter_exprs_expr_chain_only():
     # Slice(Var v, [SliceRange(Lit 1, Lit 0)]) — SliceSpec not entered
-    sl = A.Slice(e=A.Var("v", pos=(0, 0)),
-                 slices=[A.SliceRange(lo=_lit(1), hi=_lit(0))],
-                 pos=(0, 0))
+    sl = A.Slice(
+        e=A.Var("v", pos=(0, 0)),
+        slices=[A.SliceRange(lo=_lit(1), hi=_lit(0))],
+        pos=(0, 0),
+    )
     exprs = list(av.iter_exprs(sl))
     assert len(exprs) == 2  # the Slice + Var v
     assert exprs[0] is sl
@@ -72,8 +75,9 @@ def test_iter_exprs_expr_chain_only():
 
 def test_visitor_generic_fallback_visits_everything():
     v = av.VisitorBase()
-    root = A.Binop(op="ADD", left=A.Var("a", pos=(0, 0)),
-                   right=A.Var("b", pos=(0, 0)), pos=(0, 0))
+    root = A.Binop(
+        op="ADD", left=A.Var("a", pos=(0, 0)), right=A.Var("b", pos=(0, 0)), pos=(0, 0)
+    )
     assert v.visit(root) is None  # generic walk: no explicit return
 
 
@@ -88,15 +92,22 @@ def test_visitor_override_and_result_flow():
             b = yield node.right
             return a + b
 
-    root = A.Binop(op="ADD", left=A.Var("aa", pos=(0, 0)),
-                   right=A.Binop(op="SUB", left=A.Var("b", pos=(0, 0)),
-                                 right=A.Var("ccc", pos=(0, 0)),
-                                 pos=(0, 0)),
-                   pos=(0, 0))
+    root = A.Binop(
+        op="ADD",
+        left=A.Var("aa", pos=(0, 0)),
+        right=A.Binop(
+            op="SUB",
+            left=A.Var("b", pos=(0, 0)),
+            right=A.Var("ccc", pos=(0, 0)),
+            pos=(0, 0),
+        ),
+        pos=(0, 0),
+    )
     assert SumVar().visit(root) == 6  # 2 + (1 + 3)
 
 
 def test_visitor_leaf_passthrough():
     class V(av.VisitorBase):
         pass
+
     assert V().visit(42) == 42

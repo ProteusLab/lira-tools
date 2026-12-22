@@ -91,45 +91,45 @@ class Tok(Enum):
     DEBUG = auto()
 
     # operators
-    EQ = auto()            # =
-    EQ_EQ = auto()         # ==
-    NE = auto()            # !=
-    LT = auto()            # <
-    GT = auto()            # >
-    LE = auto()            # <=
-    GE = auto()            # >=
-    BEQ = auto()           # <=>
-    IMPL = auto()          # ==>
-    PLUS = auto()          # +
-    MINUS = auto()         # -
-    MUL = auto()           # *
-    RDIV = auto()          # /
-    MOD_OP = auto()        # (unused; MOD is keyword)
-    DIVRM = auto()         # DIVRM
-    SHL = auto()           # <<
-    SHR = auto()           # >>
-    BNOT = auto()          # !
-    BAND = auto()          # &&
-    BOR = auto()           # ||
-    COLON = auto()         # :
-    COLON_COLON = auto()   # ::
-    PLUS_COLON = auto()    # +:
-    STAR_COLON = auto()    # *:
-    PLUS_PLUS = auto()     # ++
-    ARROW = auto()         # =>
-    POW = auto()           # ^
-    SLICING = auto()       # ..
-    DOT = auto()           # .
-    COMMA = auto()         # ,
-    SEMICOLON = auto()     # ;
-    LPAR = auto()          # (
-    RPAR = auto()          # )
-    LBRACKET = auto()      # [
-    RBRACKET = auto()      # ]
-    LLBRACKET = auto()     # [[
-    RRBRACKET = auto()     # ]]
-    LBRACE = auto()        # {
-    RBRACE = auto()        # }
+    EQ = auto()  # =
+    EQ_EQ = auto()  # ==
+    NE = auto()  # !=
+    LT = auto()  # <
+    GT = auto()  # >
+    LE = auto()  # <=
+    GE = auto()  # >=
+    BEQ = auto()  # <=>
+    IMPL = auto()  # ==>
+    PLUS = auto()  # +
+    MINUS = auto()  # -
+    MUL = auto()  # *
+    RDIV = auto()  # /
+    MOD_OP = auto()  # (unused; MOD is keyword)
+    DIVRM = auto()  # DIVRM
+    SHL = auto()  # <<
+    SHR = auto()  # >>
+    BNOT = auto()  # !
+    BAND = auto()  # &&
+    BOR = auto()  # ||
+    COLON = auto()  # :
+    COLON_COLON = auto()  # ::
+    PLUS_COLON = auto()  # +:
+    STAR_COLON = auto()  # *:
+    PLUS_PLUS = auto()  # ++
+    ARROW = auto()  # =>
+    POW = auto()  # ^
+    SLICING = auto()  # ..
+    DOT = auto()  # .
+    COMMA = auto()  # ,
+    SEMICOLON = auto()  # ;
+    LPAR = auto()  # (
+    RPAR = auto()  # )
+    LBRACKET = auto()  # [
+    RBRACKET = auto()  # ]
+    LLBRACKET = auto()  # [[
+    RRBRACKET = auto()  # ]]
+    LBRACE = auto()  # {
+    RBRACE = auto()  # }
 
     # mra_tools directives
     UU_INSTRUCTION = auto()

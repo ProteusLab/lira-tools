@@ -1,4 +1,4 @@
-"""ASL lexer: raw tokenizer (SimpleLexer0.mll port) 
+"""ASL lexer: raw tokenizer (SimpleLexer0.mll port)
 and offside rule (lexer0.ml port) producing EOL/INDENT/DEDENT tokens.
 """
 
@@ -7,7 +7,15 @@ from __future__ import annotations
 from typing import Iterator, Optional
 
 from asl2lira.errors import AslParseError
-from asl2lira.asllib.tokens import DIRECTIVES, ENDERS, KEYWORDS, OPERATORS, STARTERS, Tok, Token
+from asl2lira.asllib.tokens import (
+    DIRECTIVES,
+    ENDERS,
+    KEYWORDS,
+    OPERATORS,
+    STARTERS,
+    Tok,
+    Token,
+)
 
 _IDENT_START = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_")
 _IDENT_CONT = _IDENT_START | set("0123456789")
@@ -68,7 +76,7 @@ class _RawLexer:
         start = self.i
         while self.i < self.n and self.text[self.i] in _IDENT_CONT:
             self.i += 1
-        name = self.text[start:self.i]
+        name = self.text[start : self.i]
         self.col += self.i - start
         return name
 
@@ -147,7 +155,7 @@ class _RawLexer:
                     start = self.i
                     while self.i < self.n and text[self.i] in _HEX | {"_"}:
                         self.i += 1
-                    num = "0x" + text[start:self.i]
+                    num = "0x" + text[start : self.i]
                     self.col += self.i - start + 2
                     yield Token(Tok.INT_LIT, num, pos)
                     continue
@@ -155,12 +163,16 @@ class _RawLexer:
                 while self.i < self.n and text[self.i] in _DIGITS:
                     self.i += 1
                 is_real = False
-                if self.i + 1 < self.n and text[self.i] == "." and text[self.i + 1] in _DIGITS:
+                if (
+                    self.i + 1 < self.n
+                    and text[self.i] == "."
+                    and text[self.i + 1] in _DIGITS
+                ):
                     is_real = True
                     self.i += 1
                     while self.i < self.n and text[self.i] in _DIGITS:
                         self.i += 1
-                num = text[start:self.i]
+                num = text[start : self.i]
                 self.col += self.i - start
                 yield Token(Tok.REAL_LIT if is_real else Tok.INT_LIT, num, pos)
                 continue

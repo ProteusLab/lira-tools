@@ -46,7 +46,7 @@ class AslBinop(str, Enum):
     SUB = "SUB"
     XOR = "XOR"
     # mra_tools decode-tree extensions (not in AST.mli)
-    FIELD = "FIELD"        # `msb +: width` -- bit-field slice
+    FIELD = "FIELD"  # `msb +: width` -- bit-field slice
     FIELD_STAR = "FIELD_STAR"  # `base *: width`
 
     def fold(self, l: int, r: int, rw: "int | None" = None) -> "int | None":
@@ -75,7 +75,7 @@ class AslBinop(str, Enum):
             AslBinop.MOD: None if r == 0 else l % r,
             AslBinop.DIV: None if r == 0 else l // r,
             AslBinop.DIVRM: None if r == 0 else (l + r // 2) // r,
-            AslBinop.POW: l ** r,
+            AslBinop.POW: l**r,
         }.get(self)
 
     @property
@@ -123,13 +123,14 @@ _BINOP_LIRA: dict[AslBinop, _OpLira] = {
 class AslUnop(str, Enum):
     """Unary operators (AST.mli unop list)."""
 
-    BNOT = "BNOT"   # `!` / `NOT`
-    NEG = "NEG"     # `-`
-    NOT = "NOT"     # `NOT` keyword (boolean negation)
+    BNOT = "BNOT"  # `!` / `NOT`
+    NEG = "NEG"  # `-`
+    NOT = "NOT"  # `NOT` keyword (boolean negation)
 
 
 class AslValKind(str, Enum):
     """Value-class tag used in the translator's type environment."""
+
     INT = "int"
     BITS = "bits"
     BOOL = "bool"
@@ -137,6 +138,7 @@ class AslValKind(str, Enum):
 
 class AslLitKind(str, Enum):
     """Literal kinds (AST.mli literal list)."""
+
     INT = "int"
     REAL = "real"
     BITS = "bits"

@@ -105,7 +105,9 @@ def _match(patterns: list, subjects: list) -> tuple[list, dict, dict]:
         if lsb < 0:
             low = (1 << -lsb) - 1
             if value & low or mask & low:
-                raise ValueError(f"pattern extends below bit 0: {(op, value, mask, width, lsb)}")
+                raise ValueError(
+                    f"pattern extends below bit 0: {(op, value, mask, width, lsb)}"
+                )
             value >>= -lsb
             mask >>= -lsb
             lsb = 0
@@ -129,16 +131,26 @@ class _TreeWalker(av.VisitorBase):
             name, msb, width = node.args
             self.fields = {**self.fields, name: (int(msb), int(width))}
         elif node.name == "__encoding":
-            self.leaves.append(TreeLeaf(node.args[0], list(self.cons),
-                                        dict(self.consts), dict(self.masks),
-                                        dict(self.fields)))
+            self.leaves.append(
+                TreeLeaf(
+                    node.args[0],
+                    list(self.cons),
+                    dict(self.consts),
+                    dict(self.masks),
+                    dict(self.fields),
+                )
+            )
 
     def visit_Case(self, node: A.Case):
         subs = _subjects(node.subject, self.fields)
         for alt in node.alts:
             c2, k2, m2 = _match(alt.patterns, subs)
-            saved = (list(self.cons), dict(self.consts), dict(self.masks),
-                     dict(self.fields))
+            saved = (
+                list(self.cons),
+                dict(self.consts),
+                dict(self.masks),
+                dict(self.fields),
+            )
             self.cons += c2
             self.consts.update(k2)
             self.masks.update(m2)

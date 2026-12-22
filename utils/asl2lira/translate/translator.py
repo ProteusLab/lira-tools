@@ -16,23 +16,36 @@ from asl2lira.ast import visitor as av
 from asl2lira.ast.enums import AslBinop, AslLitKind, AslUnop, AslValKind
 from asl2lira.errors import AslError, AslUnsupportedError
 
-from asl2lira.translate.const_fold import (_type_width_static, eval_const,
-                                           type_width)
-from asl2lira.translate.helpers import (_concat, _CONSTRAINT_CALLS, _NOOP_CALLS,
-                                        _contains_constraint, _fn_key,
-                                        _is_sint_view, _join_shapes, _lit_int,
-                                        _pat_mask, _sign_extend, _zero_extend,
-                                        TRANSLATOR_ACCESSORS)
+from asl2lira.translate.const_fold import _type_width_static, eval_const, type_width
+from asl2lira.translate.helpers import (
+    _concat,
+    _CONSTRAINT_CALLS,
+    _NOOP_CALLS,
+    _contains_constraint,
+    _fn_key,
+    _is_sint_view,
+    _join_shapes,
+    _lit_int,
+    _pat_mask,
+    _sign_extend,
+    _zero_extend,
+    TRANSLATOR_ACCESSORS,
+)
 
 # NOTE: ASL call names sharing one ``_call_*`` dispatcher
 _CALL_ALIASES: dict[str, str] = {
     "UInt": "IntView",
     "SInt": "IntView",
-    "LSL": "Shift", "LSR": "Shift", "ASR": "Shift", "ROR": "Shift",
-    "Z": "ZVRead",      # Z{}
-    "V": "ZVRead",      # V{}
-    "SP_EL0": "SPELx", "SP_EL1": "SPELx",
-    "SP_EL2": "SPELx", "SP_EL3": "SPELx",
+    "LSL": "Shift",
+    "LSR": "Shift",
+    "ASR": "Shift",
+    "ROR": "Shift",
+    "Z": "ZVRead",  # Z{}
+    "V": "ZVRead",  # V{}
+    "SP_EL0": "SPELx",
+    "SP_EL1": "SPELx",
+    "SP_EL2": "SPELx",
+    "SP_EL3": "SPELx",
 }
 
 
@@ -56,9 +69,15 @@ class _SysRegWrite(NamedTuple):
 @dataclass
 class Translator:
     # NOTE: Statement classes with no LIRA semantics
-    STMT_NOOP: ClassVar[frozenset] = frozenset({
-        A.AssertStmt, A.Pass, A.Unreachable, A.Print, A.Pragma,
-    })
+    STMT_NOOP: ClassVar[frozenset] = frozenset(
+        {
+            A.AssertStmt,
+            A.Pass,
+            A.Unreachable,
+            A.Print,
+            A.Pragma,
+        }
+    )
 
     sb: SnippetBuilder
     consts: dict[str, int] = field(default_factory=dict)
@@ -68,7 +87,7 @@ class Translator:
     enums: dict[str, int] = field(default_factory=dict)
     sys_regs: dict = field(default_factory=dict)
     factory: Optional[FunctionFactory] = None
-    
+
     # NOTE: arch.asl global var names
     globals_: frozenset = frozenset()
     # NOTE: in helper/accessor bodies it means implementation-defined -> env fallback.
@@ -105,8 +124,9 @@ class Translator:
     def _is_vec(self, v: Value) -> bool:
         return self.vshape.get(v.name) is not None
 
-    def _lane_op(self, op_cls, width_args, args: list[Value], out_bits: int,
-             shape: Shape) -> Value:
+    def _lane_op(
+        self, op_cls, width_args, args: list[Value], out_bits: int, shape: Shape
+    ) -> Value:
         """Emit a per-lane elementwise op."""
         op = self.sb._cache_op(op_cls, *width_args)
         out = self.sb.op(op, args, shape)
@@ -129,8 +149,7 @@ class Translator:
     def _vwrite(self, rf, idx: Value, value: Value, shape: Shape):
         self.sb.write(rf, idx, value, shape)
 
-    def _lanes_conv(self, v: Value, width: int, shape: Shape,
-                    op_cls) -> Value:
+    def _lanes_conv(self, v: Value, width: int, shape: Shape, op_cls) -> Value:
         if not self._is_vec(v):
             v = self._broadcast(v, shape)
         if v.width == width:
@@ -140,20 +159,16 @@ class Translator:
         self.vshape[out.name] = shape
         return out
 
-    def _zero_extend_lanes(self, v: Value, width: int,
-                           shape: Shape) -> Value:
+    def _zero_extend_lanes(self, v: Value, width: int, shape: Shape) -> Value:
         return self._lanes_conv(v, width, shape, O.ExtendZero)
 
-    def _sign_extend_lanes(self, v: Value, width: int,
-                           shape: Shape) -> Value:
+    def _sign_extend_lanes(self, v: Value, width: int, shape: Shape) -> Value:
         return self._lanes_conv(v, width, shape, O.ExtendSign)
 
-    def _extract_low_lanes(self, v: Value, width: int,
-                           shape: Shape) -> Value:
+    def _extract_low_lanes(self, v: Value, width: int, shape: Shape) -> Value:
         return self._lanes_conv(v, width, shape, O.ExtractLow)
 
-    def _select(self, cond: Value, a: Value, b: Value,
-                signed: bool = False) -> Value:
+    def _select(self, cond: Value, a: Value, b: Value, signed: bool = False) -> Value:
         sb = self.sb
         sh = _join_shapes(self._shape_of(a), self._shape_of(b))
         w = max(a.width, b.width)
@@ -170,52 +185,72 @@ class Translator:
         return out
 
     def _signed_operand(self, expr, op_mode: bool) -> bool:
-        return (op_mode or _is_sint_view(expr)
-                or (isinstance(expr, A.Var)
-                    and self.value_types.get(expr.name) == AslValKind.INT))
+        return (
+            op_mode
+            or _is_sint_view(expr)
+            or (
+                isinstance(expr, A.Var)
+                and self.value_types.get(expr.name) == AslValKind.INT
+            )
+        )
 
-    def _snippet_call(self, snip: str, args: list[Value],
-                      out_widths: list[int],
-                      in_widths: Optional[list[int]] = None,
-                      shape: Optional[Shape] = None) -> list[Value]:
+    def _snippet_call(
+        self,
+        snip: str,
+        args: list[Value],
+        out_widths: list[int],
+        in_widths: Optional[list[int]] = None,
+        shape: Optional[Shape] = None,
+    ) -> list[Value]:
         """Emit a snippet call (kind='snippet') with N return values."""
         sb = self.sb
         if in_widths is not None:
-            args = [self._fit_width(v, w, shape)
-                    for v, w in zip(args, in_widths)]
+            args = [self._fit_width(v, w, shape) for v, w in zip(args, in_widths)]
         outs = [sb.seq._new_temp(w) for w in out_widths]
-        sb.seq.stmts.append(Statement(
-            shape if shape is not None else Shape(1),
-            [o.name for o in outs], list(out_widths),
-            StmtKind.SNIPPET, snip, [v.name for v in args]))
+        sb.seq.stmts.append(
+            Statement(
+                shape if shape is not None else Shape(1),
+                [o.name for o in outs],
+                list(out_widths),
+                StmtKind.SNIPPET,
+                snip,
+                [v.name for v in args],
+            )
+        )
         if shape is not None:
             for o in outs:
                 self.vshape[o.name] = shape
         return outs
 
-    def _fit_width(self, v: Value, width: int,
-                   shape: Optional[Shape]) -> Value:
+    def _fit_width(self, v: Value, width: int, shape: Optional[Shape]) -> Value:
         """Fit a call argument to the callee's declared input width."""
         if v.width == width:
             return v
         if shape is not None:
             op = O.ExtractLow if v.width > width else O.ExtendZero
             return self._lanes_conv(v, width, shape, op)
-        return self.sb.extract_low(v, width) if v.width > width \
+        return (
+            self.sb.extract_low(v, width)
+            if v.width > width
             else _zero_extend(self.sb, v, width)
+        )
 
     # -- call resolution ------------------------------------------------------
 
     def _const_params(self, params) -> Optional[list[int]]:
-        pvals = [eval_const(p, self.consts, self.enums)
-                 for p in (params or [])]
+        pvals = [eval_const(p, self.consts, self.enums) for p in (params or [])]
         return None if any(pv is None for pv in pvals) else pvals
 
-    def _resolve_call(self, name: str, args: list[Value], pvals: list[int],
-                      pos, shape: Optional[Shape] = None,
-                      arg_widths: Optional[list[int]] = None,
-                      vec_args: Optional[list[bool]] = None
-                      ) -> tuple[StmtKind, object, Optional[list[int]], Optional[list[int]]]:
+    def _resolve_call(
+        self,
+        name: str,
+        args: list[Value],
+        pvals: list[int],
+        pos,
+        shape: Optional[Shape] = None,
+        arg_widths: Optional[list[int]] = None,
+        vec_args: Optional[list[bool]] = None,
+    ) -> tuple[StmtKind, object, Optional[list[int]], Optional[list[int]]]:
         """Classify and instantiate a call."""
         key = _fn_key(name, pvals)
         func = self.env_funcs.get(key)
@@ -230,16 +265,18 @@ class Translator:
         if fn is None and name in self.sys_regs:
             # bare whole-register sysreg read: not representable as
             # sys_reg.read (per-field)
-            raise AslUnsupportedError(
-                f"whole-register sysreg call {name}", pos)
+            raise AslUnsupportedError(f"whole-register sysreg call {name}", pos)
         if fn is None and self.factory._accessor_for(name, len(args)) is None:
             raise AslUnsupportedError(f"call {name}", pos)
         try:
             snip, retw, in_widths = self.factory.build_snippet(
-                name, pvals, nargs=len(args),
-                                              shape=shape,
-                                              arg_widths=arg_widths,
-                                              vec_args=vec_args)
+                name,
+                pvals,
+                nargs=len(args),
+                shape=shape,
+                arg_widths=arg_widths,
+                vec_args=vec_args,
+            )
         except AslUnsupportedError:
             func = self.factory.env(name, pvals, nargs=len(args))
             self.env_funcs[key] = func
@@ -299,8 +336,7 @@ class Translator:
             return sb.const(self.enums[expr.name], 32)
         if expr.name in self.globals_ and expr.name not in self.sys_regs:
             # arch.asl globals (besides PSTATE/sysregs) are not translatable -> env function
-            raise AslUnsupportedError(
-                f"global variable {expr.name}", expr.pos)
+            raise AslUnsupportedError(f"global variable {expr.name}", expr.pos)
         if expr.name == arch_model.VL:
             # SVE vector length: runtime dynamic constant (128 * VL_div_128)
             return sb.dyn_const(arch_model.VL, 32)
@@ -333,8 +369,7 @@ class Translator:
     def _t_Arbitrary(self, expr: A.Arbitrary, int_mode: bool) -> Value:
         if not self.allow_arbitrary:
             # ARBITRARY in a helper body = implementation-defined -> env fallback
-            raise AslUnsupportedError(
-                "ARBITRARY in a snippet body", expr.pos)
+            raise AslUnsupportedError("ARBITRARY in a snippet body", expr.pos)
         # UNKNOWN value: placeholder const 0 (selecting branch statically false)
         return self.sb.const(0, self._type_width(expr.ty))
 
@@ -348,35 +383,35 @@ class Translator:
         if isinstance(expr.e, A.Var):
             rf = arch_model.RF_BY_NAME.get(expr.e.name)
             if rf is not None:
-                return self.sb.read(rf, self.translate_expr(expr.idx),
-                                    Shape(1))
+                return self.sb.read(rf, self.translate_expr(expr.idx), Shape(1))
         raise AslUnsupportedError(f"GetArray {expr.e}", expr.pos)
 
     def _t_GetField(self, expr: A.GetField, int_mode: bool) -> Value:
         sb = self.sb
-        # NOTE: system-register field read (`PSTATE.N`, `SCTLR_EL2().EE`): 
+        # NOTE: system-register field read (`PSTATE.N`, `SCTLR_EL2().EE`):
         # the base is a collection var or zero-arg sysreg call.
         base_name = None
         if isinstance(expr.e, A.Var):
             base_name = expr.e.name
-        elif (isinstance(expr.e, A.Call) and not expr.e.args
-                and not expr.e.params):
+        elif isinstance(expr.e, A.Call) and not expr.e.args and not expr.e.params:
             base_name = expr.e.name
         if base_name is not None:
             sr = self.sys_regs.get(base_name)
             if sr is not None:
-                field = next((f for f in sr.fields
-                              if f.name == expr.field), None)
+                field = next((f for f in sr.fields if f.name == expr.field), None)
                 if field is None:
                     raise AslUnsupportedError(
-                        f"sysreg field {base_name}.{expr.field}", expr.pos)
+                        f"sysreg field {base_name}.{expr.field}", expr.pos
+                    )
                 return sb.sys_reg_read(sr, field)
-        if isinstance(expr.e, A.Var) and expr.e.name == "accdesc" \
-                and expr.field == "acctype":
+        if (
+            isinstance(expr.e, A.Var)
+            and expr.e.name == "accdesc"
+            and expr.field == "acctype"
+        ):
             # accdesc is opaque; LS targets use AccType_NORMAL (= 0) only.
             return sb.const(0, 32)
-        raise AslUnsupportedError(
-            f"field read {expr.e.name}.{expr.field}", expr.pos)
+        raise AslUnsupportedError(f"field read {expr.e.name}.{expr.field}", expr.pos)
 
     def _t_Pattern(self, expr: A.Pattern, int_mode: bool) -> Value:
         sb = self.sb
@@ -387,22 +422,29 @@ class Translator:
         for pat in expr.pats:
             if isinstance(pat, A.PatMask):
                 maskv = _pat_mask(pat.mask)
-                parts.append(sb.eq(sb.and_(v, sb.const(maskv, v.width)),
-                                   sb.const(maskv, v.width)))
+                parts.append(
+                    sb.eq(
+                        sb.and_(v, sb.const(maskv, v.width)), sb.const(maskv, v.width)
+                    )
+                )
             elif isinstance(pat, A.PatSingle):
-                if isinstance(pat.e, A.Literal) \
-                        and pat.e.kind == AslLitKind.BITS:
+                if isinstance(pat.e, A.Literal) and pat.e.kind == AslLitKind.BITS:
                     bv = int(pat.e.value.replace(" ", ""), 2)
                     w = len(pat.e.value.replace(" ", ""))
-                    parts.append(sb.eq(
-                        sb.extract_low(v, w) if v.width > w
-                        else _zero_extend(sb, v, w),
-                        sb.const(bv, w)))
+                    parts.append(
+                        sb.eq(
+                            (
+                                sb.extract_low(v, w)
+                                if v.width > w
+                                else _zero_extend(sb, v, w)
+                            ),
+                            sb.const(bv, w),
+                        )
+                    )
                 else:
                     pv = self.translate_expr(pat.e)
                     w = max(v.width, pv.width)
-                    parts.append(sb.eq(_zero_extend(sb, v, w),
-                                       _zero_extend(sb, pv, w)))
+                    parts.append(sb.eq(_zero_extend(sb, v, w), _zero_extend(sb, pv, w)))
             else:
                 raise AslUnsupportedError("pattern match", pat.pos)
 
@@ -444,7 +486,7 @@ class Translator:
         info = op.lira
         if info is None:
             raise AslUnsupportedError(f"binop {op}", expr.pos)
-    
+
         op_mode = int_mode and op not in (AslBinop.BAND, AslBinop.BOR)
         l = self.translate_expr(expr.left, op_mode)
         r = self.translate_expr(expr.right, op_mode)
@@ -463,18 +505,27 @@ class Translator:
             return sb.asr(l, r)
         return getattr(sb, info.sb_method)(l, r)
 
-    def _binop_operands(self, expr: A.Binop, op_mode: bool, l: Value,
-                        r: Value, w: int, shape: Shape,
-                        cmp: bool) -> tuple[Value, Value]:
+    def _binop_operands(
+        self,
+        expr: A.Binop,
+        op_mode: bool,
+        l: Value,
+        r: Value,
+        w: int,
+        shape: Shape,
+        cmp: bool,
+    ) -> tuple[Value, Value]:
         """Coerce both operands to width *w*, sign- or zero-extending."""
         sl = self._signed_operand(expr.left, op_mode) if cmp else op_mode
         sr = self._signed_operand(expr.right, op_mode) if cmp else op_mode
-        
+
         if shape is not None:
-            l = (self._sign_extend_lanes if sl
-                 else self._zero_extend_lanes)(l, w, shape)
-            r = (self._sign_extend_lanes if sr
-                 else self._zero_extend_lanes)(r, w, shape)
+            l = (self._sign_extend_lanes if sl else self._zero_extend_lanes)(
+                l, w, shape
+            )
+            r = (self._sign_extend_lanes if sr else self._zero_extend_lanes)(
+                r, w, shape
+            )
         else:
             l = (_sign_extend if sl else _zero_extend)(self.sb, l, w)
             r = (_sign_extend if sr else _zero_extend)(self.sb, r, w)
@@ -496,7 +547,8 @@ class Translator:
         pvals = self._const_params(expr.params)
         if pvals is None:
             raise AslUnsupportedError(
-                f"call {name} with non-const {{}} params", expr.pos)
+                f"call {name} with non-const {{}} params", expr.pos
+            )
 
         shape = None
         arg_widths = None
@@ -505,31 +557,42 @@ class Translator:
             shape = Shape(self._vector["lanes"], self._vector["mult"])
         if self.factory is not None:
             fn = self.factory.funcs.get(name)
-            if fn is not None and len(fn.args) == len(args) \
-                    and (shape is not None
-                         or any(isinstance(p.ty, A.TInt) for p in fn.args)):
-                inputs, _, _ = self.factory._widths_of(fn.params, fn.args, fn.return_type, pvals)
+            if (
+                fn is not None
+                and len(fn.args) == len(args)
+                and (
+                    shape is not None or any(isinstance(p.ty, A.TInt) for p in fn.args)
+                )
+            ):
+                inputs, _, _ = self.factory._widths_of(
+                    fn.params, fn.args, fn.return_type, pvals
+                )
                 arg_widths = [a.width for a in args]
                 vec_args = [self._is_vec(a) for a in args]
                 for i, p in enumerate(fn.args):
-                    if not isinstance(p.ty, A.TInt) and shape is not None \
-                            and args[i].width != inputs[i]:
+                    if (
+                        not isinstance(p.ty, A.TInt)
+                        and shape is not None
+                        and args[i].width != inputs[i]
+                    ):
                         if args[i].width > inputs[i]:
-                            args[i] = self._extract_low_lanes(
-                                args[i], inputs[i], shape)
+                            args[i] = self._extract_low_lanes(args[i], inputs[i], shape)
                         elif _is_sint_view(expr.args[i]):
-                            args[i] = self._sign_extend_lanes(
-                                args[i], inputs[i], shape)
+                            args[i] = self._sign_extend_lanes(args[i], inputs[i], shape)
                         else:
-                            args[i] = self._zero_extend_lanes(
-                                args[i], inputs[i], shape)
+                            args[i] = self._zero_extend_lanes(args[i], inputs[i], shape)
 
         kind, target, retw, in_widths = self._resolve_call(
-            name, args, pvals, expr.pos,
-            shape=shape, arg_widths=arg_widths, vec_args=vec_args)
+            name,
+            args,
+            pvals,
+            expr.pos,
+            shape=shape,
+            arg_widths=arg_widths,
+            vec_args=vec_args,
+        )
         if kind is StmtKind.ENV:
-            args = [self._fit_width(a, w, shape)
-                    for a, w in zip(args, target.inputs)]
+            args = [self._fit_width(a, w, shape) for a, w in zip(args, target.inputs)]
             return sb.env(target, args)[0]
         return self._snippet_call(target, args, retw, in_widths, shape)[0]
 
@@ -582,17 +645,22 @@ class Translator:
         sb = self.sb
         a, b = (self.translate_expr(x) for x in expr.args)
         w = max(a.width, b.width)
-        return sb.select(sb.slt(_zero_extend(sb, a, w),
-                                 _zero_extend(sb, b, w)),
-                         _zero_extend(sb, a, w), _zero_extend(sb, b, w))
+        return sb.select(
+            sb.slt(_zero_extend(sb, a, w), _zero_extend(sb, b, w)),
+            _zero_extend(sb, a, w),
+            _zero_extend(sb, b, w),
+        )
 
-    # NOTE: register accessors X{}/SP{}/Z{}/V{}/P{}/PC64: 
+    # NOTE: register accessors X{}/SP{}/Z{}/V{}/P{}/PC64:
     # the getters translate from their arch.asl bodies (factory accessor snippets);
 
     def _call_SPELx(self, expr: A.Call) -> Value:
         # Banked stack pointers SP_EL0..SP_EL3.
-        return self.sb.read(arch_model.SP_RF, self.sb.const(arch_model.SP_BANKED[expr.name], 32),
-                            Shape(1))
+        return self.sb.read(
+            arch_model.SP_RF,
+            self.sb.const(arch_model.SP_BANKED[expr.name], 32),
+            Shape(1),
+        )
 
     def _call_ZVRead(self, expr: A.Call) -> Value:
         args = [self.translate_expr(a) for a in expr.args]
@@ -613,13 +681,16 @@ class Translator:
         return self._accessor_getter(expr, args)
 
     def _accessor_getter(self, expr: A.Call, args: list[Value]) -> Value:
-        if self.factory is None or \
-                self.factory._accessor_for(expr.name, len(expr.args)) is None:
+        if (
+            self.factory is None
+            or self.factory._accessor_for(expr.name, len(expr.args)) is None
+        ):
             raise AslUnsupportedError(f"call {expr.name}", expr.pos)
         # Dynamic {} width param -> width-agnostic form
         pvals = self._const_params(expr.params) or []
-        snip, retw, in_widths = self.factory.build_snippet(expr.name, pvals,
-                                            nargs=len(expr.args))
+        snip, retw, in_widths = self.factory.build_snippet(
+            expr.name, pvals, nargs=len(expr.args)
+        )
         return self._snippet_call(snip, args, retw, in_widths)[0]
 
     def _call_PC64(self, expr: A.Call) -> Value:
@@ -645,9 +716,9 @@ class Translator:
         if shape is None:
             raise AslUnsupportedError("scalar AnyActiveElement", expr.pos)
         pw = mask.width
-        neq = self._lane_op(O.Ne, (pw,),
-                            [mask, self._broadcast(sb.const(0, pw), shape)],
-                            1, shape)
+        neq = self._lane_op(
+            O.Ne, (pw,), [mask, self._broadcast(sb.const(0, pw), shape)], 1, shape
+        )
         op = sb._cache_op(O.Orr, 1)
         # fold.op requires an initial state (1 <= state_dim < len(inputs));
         # start with 0 and OR-reduce the per-lane inequality mask.
@@ -663,16 +734,26 @@ class Translator:
         v, amt = (self.translate_expr(a) for a in expr.args)
         sh = self._shape_of(v)
         if sh is not None:
-            s = self._extract_low_lanes(amt, v.width, sh) \
-                if amt.width > v.width \
+            s = (
+                self._extract_low_lanes(amt, v.width, sh)
+                if amt.width > v.width
                 else self._zero_extend_lanes(amt, v.width, sh)
-            return self._lane_op({"LSL": O.Lsl, "LSR": O.Lsr,
-                                  "ASR": O.Asr, "ROR": O.Ror}[expr.name],
-                                 (v.width,), [v, s], v.width, sh)
-        s = sb.extract_low(amt, v.width) if amt.width > v.width \
+            )
+            return self._lane_op(
+                {"LSL": O.Lsl, "LSR": O.Lsr, "ASR": O.Asr, "ROR": O.Ror}[expr.name],
+                (v.width,),
+                [v, s],
+                v.width,
+                sh,
+            )
+        s = (
+            sb.extract_low(amt, v.width)
+            if amt.width > v.width
             else _zero_extend(sb, amt, v.width)
-        return {"LSL": sb.lsl, "LSR": sb.lsr,
-                "ASR": sb.asr, "ROR": sb.ror}[expr.name](v, s)
+        )
+        return {"LSL": sb.lsl, "LSR": sb.lsr, "ASR": sb.asr, "ROR": sb.ror}[expr.name](
+            v, s
+        )
 
     def _call_Mem(self, expr: A.Call) -> Value:
         # v1 Mem{size}(address, accdesc) -> impdef PhysMemRead
@@ -683,8 +764,9 @@ class Translator:
         args = [self.translate_expr(a) for a in expr.args]
         if len(args) != 2:
             raise AslUnsupportedError("Mem read with != 2 args", expr.pos)
-        return sb.env(self.env_funcs["PhysMemRead"],
-                      [args[0], sb.const(n, 32), args[1]])[0]
+        return sb.env(
+            self.env_funcs["PhysMemRead"], [args[0], sb.const(n, 32), args[1]]
+        )[0]
 
     def _t_Slice(self, expr: A.Slice, int_mode: bool = False) -> Value:
         sb = self.sb
@@ -699,7 +781,7 @@ class Translator:
             if idx is None:
                 raise AslUnsupportedError("dynamic slice index", expr.pos)
             return sb.extract(v, sb.const(idx, v.width), 1)
-        
+
         if isinstance(s, A.SliceRange):
             lo = eval_const(s.lo, self.consts, self.enums)
             hi = eval_const(s.hi, self.consts, self.enums)
@@ -712,10 +794,13 @@ class Translator:
             w = hi - lo + 1
             if self._is_vec(v):
                 sh = self._shape_of(v)
-                return self._extract_low_lanes(v, w, sh) \
-                    if v.width > w else self._zero_extend_lanes(v, w, sh)
+                return (
+                    self._extract_low_lanes(v, w, sh)
+                    if v.width > w
+                    else self._zero_extend_lanes(v, w, sh)
+                )
             return sb.extract(v, sb.const(lo, v.width), w)
-        
+
         if isinstance(s, A.SliceLength):
             # e[a +: w] does not occur: env fallback
             raise AslUnsupportedError("slice length", expr.pos)
@@ -734,12 +819,13 @@ class Translator:
             if bw is None:
                 # dynamic element index: runtime shift (lsl/lsr take dynamic amounts)
                 idx = self.translate_expr(base)
-                idx = sb.extract_low(idx, v.width) \
-                    if idx.width > v.width \
+                idx = (
+                    sb.extract_low(idx, v.width)
+                    if idx.width > v.width
                     else _zero_extend(sb, idx, v.width)
+                )
                 if ww > 1:
-                    idx = sb.lsl(idx, sb.const(ww.bit_length() - 1,
-                                             v.width))
+                    idx = sb.lsl(idx, sb.const(ww.bit_length() - 1, v.width))
                 return sb.extract_low(sb.lsr(v, idx), ww)
             return sb.extract(v, sb.const(bw * ww, v.width), ww)
 
@@ -777,8 +863,9 @@ class Translator:
         """Tuple destructuring decl: ``let (a, b) : (t1, t2) = f(...)``."""
         sb = self.sb
         ty = stmt.ty
-        if any(isinstance(it, (A.TRecord, A.TCollection, A.TException))
-               for it in ty.items):
+        if any(
+            isinstance(it, (A.TRecord, A.TCollection, A.TException)) for it in ty.items
+        ):
             raise AslUnsupportedError("record-typed tuple local", stmt.pos)
         if stmt.init is None:
             raise AslUnsupportedError("uninit tuple decl", stmt.pos)
@@ -787,19 +874,19 @@ class Translator:
             pvals = self._const_params(stmt.init.params)
             if pvals is None:
                 raise AslUnsupportedError(
-                    f"tuple decl {stmt.init.name} with non-const {{}} "
-                    f"params", stmt.pos)
+                    f"tuple decl {stmt.init.name} with non-const {{}} " f"params",
+                    stmt.pos,
+                )
             if stmt.init.name in self.factory.funcs:
                 fn = self.factory.funcs[stmt.init.name]
                 if fn.qualifier == "noreturn":
                     raise AslUnsupportedError(
-                        f"noreturn call {stmt.init.name}", stmt.pos)
+                        f"noreturn call {stmt.init.name}", stmt.pos
+                    )
 
             # tuple-returning bodies translate to env functions
-            func = self.factory.env(stmt.init.name, pvals,
-                                    nargs=len(stmt.init.args))
-            args = [self._fit_width(a, w, None)
-                    for a, w in zip(args, func.inputs)]
+            func = self.factory.env(stmt.init.name, pvals, nargs=len(stmt.init.args))
+            args = [self._fit_width(a, w, None) for a, w in zip(args, func.inputs)]
             vals = sb.env(func, args)
         else:
             raise AslUnsupportedError("tuple decl init", stmt.pos)
@@ -807,8 +894,9 @@ class Translator:
             raise AslUnsupportedError("tuple decl arity", stmt.pos)
         for n, v, it in zip(names, vals, ty.items):
             v = self._to_type_width(v, it)
-            self.bind(n, v, AslValKind.INT if isinstance(it, A.TInt)
-                      else AslValKind.BITS)
+            self.bind(
+                n, v, AslValKind.INT if isinstance(it, A.TInt) else AslValKind.BITS
+            )
 
     def _decl_Scalar(self, stmt: A.Decl, names):
         sb = self.sb
@@ -819,14 +907,18 @@ class Translator:
             #    `var result : bits(N) = X{}(reg);`  (accessor)
             #    `let offset : bits(64) = ExtendReg{}(...);`  (function)
             # NOTE: ASLv1 allows omitting the {} parameters
-            if (isinstance(stmt.init, A.Call) and self.factory is not None
-                    and ty is not None):
-                acc = self.factory._accessor_for(stmt.init.name,
-                                                 len(stmt.init.args))
-                fn = (self.factory.funcs.get(stmt.init.name)
-                      if acc is None else None)
-                params = acc.params if acc is not None else (
-                    fn.params if fn is not None else [])
+            if (
+                isinstance(stmt.init, A.Call)
+                and self.factory is not None
+                and ty is not None
+            ):
+                acc = self.factory._accessor_for(stmt.init.name, len(stmt.init.args))
+                fn = self.factory.funcs.get(stmt.init.name) if acc is None else None
+                params = (
+                    acc.params
+                    if acc is not None
+                    else (fn.params if fn is not None else [])
+                )
                 if params:
                     given = len(stmt.init.params or [])
                     if given < len(params):
@@ -835,10 +927,9 @@ class Translator:
                         except AslUnsupportedError:
                             w = None
                         if w is not None:
-                            stmt.init.params = list(stmt.init.params or []) \
-                                + [A.Literal("int", str(w),
-                                             pos=stmt.pos)] \
-                                * (len(params) - given)
+                            stmt.init.params = list(stmt.init.params or []) + [
+                                A.Literal("int", str(w), pos=stmt.pos)
+                            ] * (len(params) - given)
             v = self.translate_expr(stmt.init, int_mode=int_mode)
 
             if len(names) == 1:
@@ -856,8 +947,7 @@ class Translator:
             w = self._type_width(ty)
             zero = sb.const(0, w)
             for n in names:
-                self.bind(n, zero,
-                          AslValKind.INT if int_mode else AslValKind.BITS)
+                self.bind(n, zero, AslValKind.INT if int_mode else AslValKind.BITS)
 
     def _stmt_CallStmt(self, stmt: A.CallStmt):
         name = stmt.name
@@ -869,12 +959,11 @@ class Translator:
         pvals = self._const_params(stmt.params)
         if pvals is None:
             raise AslUnsupportedError(
-                f"call stmt {name} with non-const {{}} params", stmt.pos)
-        kind, target, retw, in_widths = self._resolve_call(
-            name, args, pvals, stmt.pos)
+                f"call stmt {name} with non-const {{}} params", stmt.pos
+            )
+        kind, target, retw, in_widths = self._resolve_call(name, args, pvals, stmt.pos)
         if kind is StmtKind.ENV:
-            args = [self._fit_width(a, w, None)
-                    for a, w in zip(args, target.inputs)]
+            args = [self._fit_width(a, w, None) for a, w in zip(args, target.inputs)]
             self._emit_env_call(target, args)
             return
         self._snippet_call(target, args, retw, in_widths)
@@ -884,8 +973,7 @@ class Translator:
         if not self.ret_widths:
             if not stmt.exprs:
                 return  # bare `return;` in a void function
-            raise AslUnsupportedError(
-                "return outside a function body", stmt.pos)
+            raise AslUnsupportedError("return outside a function body", stmt.pos)
         exprs = stmt.exprs
         if len(exprs) == 1 and isinstance(exprs[0], A.Tuple):
             exprs = exprs[0].items
@@ -894,11 +982,10 @@ class Translator:
             int_mode = self.ret_ints[i] if i < len(self.ret_ints) else False
             v = self.translate_expr(e, int_mode=int_mode)
             if i < len(self.ret_widths) and not int_mode:
-                # integer returns keep their computed width; 
+                # integer returns keep their computed width;
                 # bitvector returns are narrowed/extended to the signature width
                 w = self.ret_widths[i]
-                v = sb.extract_low(v, w) if v.width > w \
-                    else _zero_extend(sb, v, w)
+                v = sb.extract_low(v, w) if v.width > w else _zero_extend(sb, v, w)
             values.append(v)
         # Returns are deferred: branch merges compose them into a
         # select-chain, _emit_returns materializes the output statements.
@@ -926,8 +1013,7 @@ class Translator:
             raise AslUnsupportedError("vector loop without esize", stmt.pos)
         lanes = elements if elements is not None else 128 // esize
         mult = None if elements is not None else arch_model.VL_MULT
-        self._vector = {"lanes": lanes, "mult": mult, "esize": esize,
-                        "var": stmt.var}
+        self._vector = {"lanes": lanes, "mult": mult, "esize": esize, "var": stmt.var}
         self.bind(stmt.var, sb.const(0, 32), AslValKind.INT)
         self.t_stmts(stmt.body)
 
@@ -947,29 +1033,29 @@ class Translator:
                     idx = self.translate_expr(lv.access[0].idx)
                     w = rf.reg_size.lanes_base
                     v = self.translate_expr(e)
-                    v = sb.extract_low(v, w) if v.width > w \
-                        else _zero_extend(sb, v, w)
+                    v = sb.extract_low(v, w) if v.width > w else _zero_extend(sb, v, w)
                     self._emit_reg_write(rf, idx, v)
                     return
             # system-register field write (`PSTATE.N = n;`, `NZCV.C = '1';`)
             sr = self.sys_regs.get(lv.name)
-            if sr is not None and len(lv.access) == 1 \
-                    and isinstance(lv.access[0], A.FieldAccess):
+            if (
+                sr is not None
+                and len(lv.access) == 1
+                and isinstance(lv.access[0], A.FieldAccess)
+            ):
                 fname = lv.access[0].name
-                field = next((f for f in sr.fields if f.name == fname),
-                             None)
+                field = next((f for f in sr.fields if f.name == fname), None)
                 if field is None:
-                    raise AslUnsupportedError(
-                        f"sysreg field {lv.name}.{fname}", lv.pos)
+                    raise AslUnsupportedError(f"sysreg field {lv.name}.{fname}", lv.pos)
                 v = self.translate_expr(e)
                 w = field.msb - field.lsb + 1
                 self._emit_sys_reg_write(
-                    sr, field,
-                    sb.extract_low(v, w) if v.width > w
-                    else _zero_extend(sb, v, w))
+                    sr,
+                    field,
+                    sb.extract_low(v, w) if v.width > w else _zero_extend(sb, v, w),
+                )
                 return
-            raise AslUnsupportedError(
-                f"{lv.name} lvalue", lv.pos)
+            raise AslUnsupportedError(f"{lv.name} lvalue", lv.pos)
         int_mode = self.value_types.get(lv.name) == AslValKind.INT
         if lv.slices:
             # v1 slice lvalue: `x[11:0] = ...`, `result[(...)*:esize] = v`
@@ -978,8 +1064,12 @@ class Translator:
         if lv.name in self.globals_ and lv.name not in self.sys_regs:
             # writing an arch.asl global (besides PSTATE/sysregs) -> env fallback
             raise AslUnsupportedError(f"global write {lv.name}", lv.pos)
-        if (isinstance(e, A.Call) and e.name in ("Zeros", "Ones")
-                and not e.args and lv.name in self.env):
+        if (
+            isinstance(e, A.Call)
+            and e.name in ("Zeros", "Ones")
+            and not e.args
+            and lv.name in self.env
+        ):
             # context-width Zeros()/Ones() (e.g. `x = Ones();`)
             w = self.env[lv.name].width
             v = sb.const(0 if e.name == "Zeros" else (1 << w) - 1, w)
@@ -1001,20 +1091,24 @@ class Translator:
                 continue  # discard slot
             field = next((f for f in sr.fields if f.name == fname), None)
             if field is None:
-                raise AslUnsupportedError(
-                    f"sysreg field {sr.name}.{fname}", lv.pos)
+                raise AslUnsupportedError(f"sysreg field {sr.name}.{fname}", lv.pos)
             fields.append(field)
         v = self.translate_expr(e)
         total = sum(f.msb - f.lsb + 1 for f in fields)
-        v = sb.extract_low(v, total) if v.width > total \
-            else _zero_extend(sb, v, total)
+        v = sb.extract_low(v, total) if v.width > total else _zero_extend(sb, v, total)
         shift = total
         for field in fields:
             w = field.msb - field.lsb + 1
             shift -= w
-            fv = v if shift == 0 and w == total else (
-                sb.extract(v, sb.const(shift, v.width), w) if shift
-                else sb.extract_low(v, w))
+            fv = (
+                v
+                if shift == 0 and w == total
+                else (
+                    sb.extract(v, sb.const(shift, v.width), w)
+                    if shift
+                    else sb.extract_low(v, w)
+                )
+            )
             self._emit_sys_reg_write(sr, field, fv)
 
     def _assign_LVar_slices(self, lv: A.LVar, e: A.Expr):
@@ -1033,17 +1127,24 @@ class Translator:
                 # scalar lane loop (elements == 1): whole-scalar write
                 base_e = s.base if isinstance(s, A.SliceStar) else s.base
                 ok = eval_const(base_e, self.consts, self.enums) == 0
-                if not ok and isinstance(base_e, A.Var) \
-                        and base_e.name == self._loop_var:
+                if (
+                    not ok
+                    and isinstance(base_e, A.Var)
+                    and base_e.name == self._loop_var
+                ):
                     ok = True
                 if not ok:
-                    raise AslUnsupportedError("scalar star-slice write",
-                                              lv.pos)
+                    raise AslUnsupportedError("scalar star-slice write", lv.pos)
                 v = self.translate_expr(e)
-                self.bind(lv.name,
-                          sb.extract_low(v, base.width) if v.width > base.width
-                          else _zero_extend(sb, v, base.width),
-                          AslValKind.BITS)
+                self.bind(
+                    lv.name,
+                    (
+                        sb.extract_low(v, base.width)
+                        if v.width > base.width
+                        else _zero_extend(sb, v, base.width)
+                    ),
+                    AslValKind.BITS,
+                )
                 return
             v = self.translate_expr(e)
             if not self._is_vec(v):
@@ -1060,8 +1161,7 @@ class Translator:
             hi_c = eval_const(s.hi, self.consts, self.enums)
             if lo_c is not None and hi_c is not None:
                 w = hi_c - lo_c + 1
-                v = sb.extract_low(v, w) if v.width > w \
-                    else _zero_extend(sb, v, w)
+                v = sb.extract_low(v, w) if v.width > w else _zero_extend(sb, v, w)
                 if lo_c == 0 and w == base.width:
                     self.bind(lv.name, v, AslValKind.BITS)
                     return
@@ -1070,9 +1170,11 @@ class Translator:
                 if s.lo is None:
                     raise AslUnsupportedError("dynamic slice write", lv.pos)
                 lo = self.translate_expr(s.lo)
-                lsb = sb.extract_low(lo, base.width) \
-                    if lo.width > base.width \
+                lsb = (
+                    sb.extract_low(lo, base.width)
+                    if lo.width > base.width
                     else _zero_extend(sb, lo, base.width)
+                )
             self.bind(lv.name, sb.insert(base, v, lsb), AslValKind.BITS)
             return
         raise AslUnsupportedError("local slice write", lv.pos)
@@ -1091,39 +1193,55 @@ class Translator:
 
     def _assign_LCall(self, lv: A.LCall, e: A.Expr):
         sb = self.sb
-        # setter-call lvalue: Z{VL}(d) = result, 
-        # X{datasize}(d) = ..., SP{64}() = ..., V{...}(d) = ... 
+        # setter-call lvalue: Z{VL}(d) = result,
+        # X{datasize}(d) = ..., SP{64}() = ..., V{...}(d) = ...
         call = lv.call
         if call.name in self.sys_regs and call.name not in arch_model.SP_BANKED:
             raise AslUnsupportedError(
-                f"whole-register sysreg write {call.name}", lv.pos)
+                f"whole-register sysreg write {call.name}", lv.pos
+            )
         v = self.translate_expr(e)
         if call.name == "Mem":
             # v1 Mem setter -> impdef leaf PhysMemWrite (arch.asl:8409):
             #   PhysMemWrite(address, size_bits, accdesc, value)
-            n = eval_const(call.params[0], self.consts, self.enums) if call.params else None
+            n = (
+                eval_const(call.params[0], self.consts, self.enums)
+                if call.params
+                else None
+            )
             if n is None:
                 raise AslUnsupportedError("dynamic Mem{} size", lv.pos)
             args = [self.translate_expr(a) for a in call.args]
             if len(args) != 2:
                 raise AslUnsupportedError("Mem write with != 2 args", lv.pos)
-            self._emit_env_call(self.env_funcs["PhysMemWrite"],
-                                [args[0], sb.const(n, 32), args[1],
-                                 sb.extract_low(v, 128) if v.width > 128
-                                 else _zero_extend(sb, v, 128)])
+            self._emit_env_call(
+                self.env_funcs["PhysMemWrite"],
+                [
+                    args[0],
+                    sb.const(n, 32),
+                    args[1],
+                    (
+                        sb.extract_low(v, 128)
+                        if v.width > 128
+                        else _zero_extend(sb, v, 128)
+                    ),
+                ],
+            )
             return
         if call.name in ("Z", "V") and self._is_vec(v):
             idx = self.translate_expr(call.args[0])
-            self._vwrite(arch_model.VECTOR_ACCESSOR_RF[call.name], idx, v,
-                         self._shape_of(v))
+            self._vwrite(
+                arch_model.VECTOR_ACCESSOR_RF[call.name], idx, v, self._shape_of(v)
+            )
             return
         if call.name in arch_model.SP_BANKED:
             # banked SP write (defer-aware: conditional inside setter bodies)
             idx = sb.const(arch_model.SP_BANKED[call.name], 32)
             self._emit_reg_write(
-                arch_model.SP_RF, idx,
-                sb.extract_low(v, 64) if v.width > 64
-                else _zero_extend(sb, v, 64))
+                arch_model.SP_RF,
+                idx,
+                sb.extract_low(v, 64) if v.width > 64 else _zero_extend(sb, v, 64),
+            )
             return
 
         # generic accessor setter (X{width}(n) = value, ...) -> setter snippet
@@ -1133,7 +1251,8 @@ class Translator:
                 # Dynamic {} width param: width-agnostic setter
                 pvals = self._const_params(call.params) or []
                 snip, retw, in_widths = self.factory.setter_snippet(
-                    call.name, pvals, nargs=len(call.args))
+                    call.name, pvals, nargs=len(call.args)
+                )
                 args = [self.translate_expr(a) for a in call.args] + [v]
                 self._snippet_call(snip, args, [], in_widths)
                 return
@@ -1144,8 +1263,7 @@ class Translator:
             args = [self.translate_expr(a) for a in e.args]
             pvals = self._const_params(e.params)
             if pvals is None:
-                raise AslUnsupportedError(
-                    "tuple call with non-const {} params", e.pos)
+                raise AslUnsupportedError("tuple call with non-const {} params", e.pos)
             if self.factory is not None:
                 fn = self.factory.funcs.get(e.name)
                 if fn is not None and fn.qualifier == "noreturn":
@@ -1155,8 +1273,9 @@ class Translator:
                     return self._snippet_call(snip, args, retw, in_widths)
                 except AslUnsupportedError:
                     func = self.factory.env(e.name, pvals)
-                    args = [self._fit_width(a, w, None)
-                            for a, w in zip(args, func.inputs)]
+                    args = [
+                        self._fit_width(a, w, None) for a, w in zip(args, func.inputs)
+                    ]
                     return self.sb.env(func, args)
             raise AslUnsupportedError(f"tuple rhs call {e.name}", e.pos)
         if isinstance(e, A.Tuple):
@@ -1184,12 +1303,12 @@ class Translator:
         self._defer_side_effects = prev_defer
         return env, writes, side_effects, returns
 
-    def _merge_if_values(self, cond, orig_env, env_t, writes_t, env_e,
-                         writes_e):
+    def _merge_if_values(self, cond, orig_env, env_t, writes_t, env_e, writes_e):
         """Select-merge the variables written in the if/else branches."""
         merged = dict(orig_env)
-        signed = any(self.value_types.get(n) == AslValKind.INT
-                     for n in writes_t | writes_e)
+        signed = any(
+            self.value_types.get(n) == AslValKind.INT for n in writes_t | writes_e
+        )
         for name in writes_t | writes_e:
             tv = env_t.get(name)
             ev = env_e.get(name)
@@ -1200,7 +1319,8 @@ class Translator:
                 cond,
                 tv if tv is not None else orig_env[name],
                 ev if ev is not None else orig_env[name],
-                signed=signed)
+                signed=signed,
+            )
         return merged
 
     def _merge_side_effects(self, cond, pending_t, pending_e):
@@ -1218,19 +1338,31 @@ class Translator:
                 rsi = self._select(cond, wt.rsi, we.rsi)
                 val = self._select(cond, wt.value, we.value)
                 w = wt.rf.reg_size.lanes_base
-                sb.write(wt.rf, rsi,
-                         sb.extract_low(val, w) if val.width > w
-                         else _zero_extend(sb, val, w),
-                         Shape(1))
+                sb.write(
+                    wt.rf,
+                    rsi,
+                    (
+                        sb.extract_low(val, w)
+                        if val.width > w
+                        else _zero_extend(sb, val, w)
+                    ),
+                    Shape(1),
+                )
         elif writes_t or writes_e:
-            for wr in (writes_t or writes_e):
+            for wr in writes_t or writes_e:
                 c = cond if writes_t else sb.not_(cond)
                 w = wr.rf.reg_size.lanes_base
-                sb.cond_write(wr.rf, wr.rsi, c,
-                              sb.extract_low(wr.value, w)
-                              if wr.value.width > w
-                              else _zero_extend(sb, wr.value, w),
-                              Shape(1))
+                sb.cond_write(
+                    wr.rf,
+                    wr.rsi,
+                    c,
+                    (
+                        sb.extract_low(wr.value, w)
+                        if wr.value.width > w
+                        else _zero_extend(sb, wr.value, w)
+                    ),
+                    Shape(1),
+                )
         envs_t = [it for it in pending_t if isinstance(it, _EnvCall)]
         envs_e = [it for it in pending_e if isinstance(it, _EnvCall)]
         for it in envs_t:
@@ -1248,16 +1380,16 @@ class Translator:
             for key in keys_t:
                 wt, we = keys_t[key], keys_e[key]
                 sb.sys_reg_write(
-                    wt.sr, wt.field, self._select(cond, wt.value, we.value))
+                    wt.sr, wt.field, self._select(cond, wt.value, we.value)
+                )
         elif sregs_t or sregs_e:
-            for wr in (sregs_t or sregs_e):
+            for wr in sregs_t or sregs_e:
                 c = cond if sregs_t else sb.not_(cond)
                 sb.cond_sys_reg_write(wr.sr, wr.field, c, wr.value)
 
     def _stmt_If(self, stmt: A.If):
-        if _contains_constraint(stmt.then) \
-                or _contains_constraint(stmt.else_ or []):
-            # Constraint-mechanics blocks are skipped entirely; 
+        if _contains_constraint(stmt.then) or _contains_constraint(stmt.else_ or []):
+            # Constraint-mechanics blocks are skipped entirely;
             # their variable writes are folded constants (wback etc.) or unused.
             return
         c = eval_const(stmt.cond, self.consts, self.enums)
@@ -1270,17 +1402,24 @@ class Translator:
 
         if stmt.elsifs:
             e0 = stmt.elsifs[0]
-            else_stmts = [A.If(cond=e0[0], then=e0[1],
-                               elsifs=stmt.elsifs[1:], else_=stmt.else_,
-                               pos=e0[0].pos)]
+            else_stmts = [
+                A.If(
+                    cond=e0[0],
+                    then=e0[1],
+                    elsifs=stmt.elsifs[1:],
+                    else_=stmt.else_,
+                    pos=e0[0].pos,
+                )
+            ]
         else:
             else_stmts = stmt.else_ or []
         env_t, writes_t, pending_t, ret_t = self._run_branch(stmt.then)
         self.env = dict(orig_env)
         self.value_types = dict(orig_value_types)
         env_e, writes_e, pending_e, ret_e = self._run_branch(else_stmts)
-        self.env = self._merge_if_values(cond, orig_env,
-                                         env_t, writes_t, env_e, writes_e)
+        self.env = self._merge_if_values(
+            cond, orig_env, env_t, writes_t, env_e, writes_e
+        )
         # Nested merges update self.env but not the ambient _writes set:
         # propagate so outer _run_branch captures see them.
         self._writes |= writes_t | writes_e
@@ -1296,11 +1435,17 @@ class Translator:
         elif isinstance(item, _RegWrite):
             # register write in ONE branch only -> conditional write
             w = item.rf.reg_size.lanes_base
-            sb.cond_write(item.rf, item.rsi, cond,
-                          sb.extract_low(item.value, w)
-                          if item.value.width > w
-                          else _zero_extend(sb, item.value, w),
-                          Shape(1))
+            sb.cond_write(
+                item.rf,
+                item.rsi,
+                cond,
+                (
+                    sb.extract_low(item.value, w)
+                    if item.value.width > w
+                    else _zero_extend(sb, item.value, w)
+                ),
+                Shape(1),
+            )
         else:  # _SysRegWrite in ONE branch only -> conditional field write
             sb.cond_sys_reg_write(item.sr, item.field, cond, item.value)
 
@@ -1346,17 +1491,25 @@ class Translator:
 
     def _matches(self, patterns, subject: Value) -> Value:
         sb = self.sb
-        parts = patterns[0].items if (
-            len(patterns) == 1 and isinstance(patterns[0], A.PatTuple)
-        ) else patterns
+        parts = (
+            patterns[0].items
+            if (len(patterns) == 1 and isinstance(patterns[0], A.PatTuple))
+            else patterns
+        )
         conds = []
         for pat in parts:
             if isinstance(pat, A.PatSingle):
                 v = self.translate_expr(pat.e)
-                conds.append(sb.eq(
-                    sb.extract_low(subject, v.width)
-                    if subject.width > v.width
-                    else _zero_extend(sb, subject, v.width), v))
+                conds.append(
+                    sb.eq(
+                        (
+                            sb.extract_low(subject, v.width)
+                            if subject.width > v.width
+                            else _zero_extend(sb, subject, v.width)
+                        ),
+                        v,
+                    )
+                )
             elif isinstance(pat, A.PatMask):
                 maskv = _pat_mask(pat.mask)
                 m = sb.const(maskv, subject.width)
@@ -1392,24 +1545,29 @@ class Translator:
                 if w is not None and w % self._shape_of(v).lanes_base == 0:
                     sh = self._shape_of(v)
                     pw = w // sh.lanes_base
-                    return self._extract_low_lanes(v, pw, sh) \
-                        if v.width > pw else self._zero_extend_lanes(v, pw, sh)
+                    return (
+                        self._extract_low_lanes(v, pw, sh)
+                        if v.width > pw
+                        else self._zero_extend_lanes(v, pw, sh)
+                    )
             return v
         if isinstance(ty, A.TInt):
             # ASL integer is unbounded: widen narrow values to 32, never truncate
             return v if v.width >= 32 else self.sb.extend_zero(v, 32)
         w = self._type_width(ty)
-        return self.sb.extract_low(v, w) if v.width > w \
-            else _zero_extend(self.sb, v, w)
+        return self.sb.extract_low(v, w) if v.width > w else _zero_extend(self.sb, v, w)
 
 
 # --- FunctionFactory: arch.asl function instantiation ---------------------
 
 
-def _bind_params(t: Translator, params: list[A.Param],
-                 shape: Optional[Shape] = None,
-                 arg_widths: Optional[list[int]] = None,
-                 vec_args: Optional[list[bool]] = None):
+def _bind_params(
+    t: Translator,
+    params: list[A.Param],
+    shape: Optional[Shape] = None,
+    arg_widths: Optional[list[int]] = None,
+    vec_args: Optional[list[bool]] = None,
+):
     """Bind function parameters as ``input(i, w)`` statements."""
     for i, p in enumerate(params):
         if arg_widths is not None and isinstance(p.ty, A.TInt):
@@ -1420,46 +1578,56 @@ def _bind_params(t: Translator, params: list[A.Param],
         if shape is not None and vec_args and vec_args[i]:
             # per-lane input: replace the Shape(1) statement with a shaped
             # one; the value shape then propagates through the body.
-            t.sb.seq.stmts[-1] = Statement(shape, [v.name], [w], "input",
-                                           str(i), [])
+            t.sb.seq.stmts[-1] = Statement(shape, [v.name], [w], "input", str(i), [])
             t.vshape[v.name] = shape
-        int_like = isinstance(p.ty, A.TInt) or \
-            (w == 32 and not isinstance(p.ty, A.TBits))
+        int_like = isinstance(p.ty, A.TInt) or (
+            w == 32 and not isinstance(p.ty, A.TBits)
+        )
         t.bind(p.name, v, AslValKind.INT if int_like else AslValKind.BITS)
 
 
-def _emit_returns(t: Translator, arity: int,
-                  shape: Optional[Shape] = None) -> list[int]:
+def _emit_returns(
+    t: Translator, arity: int, shape: Optional[Shape] = None
+) -> list[int]:
     """Emit one ``output(v, i)`` statement per return value."""
     if arity == 0:
         return []
     sb = t.sb
     widths = t.ret_widths
     if len(widths) != arity:
-        raise AslError(
-            f"helper snippet: {arity} return values but widths {widths}")
+        raise AslError(f"helper snippet: {arity} return values but widths {widths}")
     out_widths = []
     for i in range(arity):
         acc = None
         for cond, values in reversed(t.returns):
             v = values[i]
-            acc = v if acc is None or cond is None \
-                else t._select(cond, v, acc,
-                               signed=i < len(t.ret_ints) and t.ret_ints[i])
+            acc = (
+                v
+                if acc is None or cond is None
+                else t._select(
+                    cond, v, acc, signed=i < len(t.ret_ints) and t.ret_ints[i]
+                )
+            )
         if acc is None:
             raise AslError(f"helper snippet: return value {i} not bound")
         keep = i < len(t.ret_ints) and t.ret_ints[i]
         if shape is not None:
             w = acc.width if keep else widths[i]
-            acc = t._extract_low_lanes(acc, w, shape) if acc.width > w \
+            acc = (
+                t._extract_low_lanes(acc, w, shape)
+                if acc.width > w
                 else t._zero_extend_lanes(acc, w, shape)
-            sb.seq.stmts.append(Statement(shape, [], [], StmtKind.OUTPUT,
-                                          str(i), [acc.name]))
+            )
+            sb.seq.stmts.append(
+                Statement(shape, [], [], StmtKind.OUTPUT, str(i), [acc.name])
+            )
         else:
             if not keep:
-                acc = sb.extract_low(acc, widths[i]) \
-                    if acc.width > widths[i] \
+                acc = (
+                    sb.extract_low(acc, widths[i])
+                    if acc.width > widths[i]
                     else _zero_extend(sb, acc, widths[i])
+                )
             sb.output(acc, i)
         out_widths.append(acc.width)
     return out_widths
@@ -1495,65 +1663,82 @@ class FunctionFactory:
             name = f"constraint_decode_{self._constraint_count}"
             self._constraint_count += 1
             self.arch_builder.add_snippet(
-                Snippet(name=name, attributes=sb.attributes,
-                        seq=sb.seq.build()))
+                Snippet(name=name, attributes=sb.attributes, seq=sb.seq.build())
+            )
         else:
             name = sb.name
             self.arch_builder.add_snippet(sb.build())
         self._registered_bodies[body] = name
         return name
 
-    def _widths_of(self, params: list[A.Param], args: list[A.Param],
-                   ret_ty, pvals: list[int],
-                   is_setter: bool = False):
+    def _widths_of(
+        self,
+        params: list[A.Param],
+        args: list[A.Param],
+        ret_ty,
+        pvals: list[int],
+        is_setter: bool = False,
+    ):
         """(input widths, output widths, return types) with {}-params bound."""
         consts = {p.name: v for p, v in zip(params, pvals)}
         inputs = [type_width(p.ty, consts, self.enums) for p in args]
-        ret_types = [] if ret_ty is None or is_setter else \
-            (ret_ty.items if isinstance(ret_ty, A.TTuple) else [ret_ty])
+        ret_types = (
+            []
+            if ret_ty is None or is_setter
+            else (ret_ty.items if isinstance(ret_ty, A.TTuple) else [ret_ty])
+        )
 
-        return inputs, [type_width(ty, consts, self.enums)
-                        for ty in ret_types], ret_types
+        return (
+            inputs,
+            [type_width(ty, consts, self.enums) for ty in ret_types],
+            ret_types,
+        )
 
-    def env(self, name: str, pvals: list[int],
-            nargs: int = 0) -> EnvironmentFunction:
-        """The width-instantiated environment function for ``name`` """
+    def env(self, name: str, pvals: list[int], nargs: int = 0) -> EnvironmentFunction:
+        """The width-instantiated environment function for ``name``"""
         key = _fn_key(name, pvals)
         func = self._env_cache.get(key)
         if func is not None:
             return func
         fn = self.funcs.get(name)
         if fn is not None:
-            inputs, outputs, _ = self._widths_of(fn.params, fn.args,
-                                                 fn.return_type, pvals)
+            inputs, outputs, _ = self._widths_of(
+                fn.params, fn.args, fn.return_type, pvals
+            )
             touches_pc = any(
                 isinstance(n, (A.Var, A.LVar)) and n.name == "_PC"
-                for n in av.iter_nodes(fn.body))
+                for n in av.iter_nodes(fn.body)
+            )
             accessor_kind = None
         else:
             acc = self._accessor_for(name, nargs)
             if acc is None:
                 raise AslUnsupportedError(f"env function {name} without decl")
-            inputs, outputs, _ = self._widths_of(acc.params, acc.args,
-                                                 acc.setter_arg_ty, pvals)
+            inputs, outputs, _ = self._widths_of(
+                acc.params, acc.args, acc.setter_arg_ty, pvals
+            )
             touches_pc = False
             accessor_kind = "readonly" if acc.is_readonly else "getter"
         attrs = [arch_model.PC_ATTR] if touches_pc else []
         if accessor_kind is not None:
             attrs.append(Attribute("accessor", accessor_kind))
-        func = EnvironmentFunction(name=key, attributes=attrs,
-                                   inputs=inputs, outputs=outputs)
+        func = EnvironmentFunction(
+            name=key, attributes=attrs, inputs=inputs, outputs=outputs
+        )
         self._env_cache[key] = func
         self.arch_builder.add_env_func(func)
         return func
 
-    def build_snippet(self, name: str, pvals: list[int],
-                nargs: int = 0,
-                shape: Optional[Shape] = None,
-                arg_widths: Optional[list[int]] = None,
-                vec_args: Optional[list[bool]] = None
-                ) -> tuple[str, list[int], list[int]]:
-        """Build (once) the width/shape-instantiated snippet for ``name`` """
+    def build_snippet(
+        self,
+        name: str,
+        pvals: list[int],
+        nargs: int = 0,
+        shape: Optional[Shape] = None,
+        arg_widths: Optional[list[int]] = None,
+        vec_args: Optional[list[bool]] = None,
+    ) -> tuple[str, list[int], list[int]]:
+        """Build (once) the width/shape-instantiated snippet for ``name``"""
         key = _fn_key(name, pvals)
         if shape is not None:
             key += f"_s{shape.lanes_base}"
@@ -1571,7 +1756,8 @@ class FunctionFactory:
             building = self._building = []
         if key in building:
             raise AslUnsupportedError(
-                f"recursive snippet call {key} via {' -> '.join(building)}")
+                f"recursive snippet call {key} via {' -> '.join(building)}"
+            )
         building.append(key)
         snap = self._build_snapshot()
         try:
@@ -1579,21 +1765,24 @@ class FunctionFactory:
                 fn = self.funcs[name]
                 if fn.override in ("impdef", "implementation"):
                     raise AslUnsupportedError(f"{name} is impdef")
-                in_widths, _, _ = self._widths_of(fn.params, fn.args,
-                                                  fn.return_type, pvals)
-                snip, out_widths = self._build_snippet(key, name, pvals,
-                                                       shape, arg_widths,
-                                                       vec_args)
+                in_widths, _, _ = self._widths_of(
+                    fn.params, fn.args, fn.return_type, pvals
+                )
+                snip, out_widths = self._build_snippet(
+                    key, name, pvals, shape, arg_widths, vec_args
+                )
             else:
                 acc = self._accessor_for(name, nargs)
                 if acc is None:
                     raise AslUnsupportedError(f"snippet {name} without decl")
                 if acc.getter is None:
                     raise AslUnsupportedError(f"accessor {name} without getter")
-                in_widths, _, _ = self._widths_of(acc.params, acc.args,
-                                                  acc.setter_arg_ty, pvals)
+                in_widths, _, _ = self._widths_of(
+                    acc.params, acc.args, acc.setter_arg_ty, pvals
+                )
                 snip, out_widths = self._build_accessor_snippet(
-                    key, name, acc, pvals, is_setter=False)
+                    key, name, acc, pvals, is_setter=False
+                )
             result = (snip, out_widths, in_widths)
             self._snip_cache[key] = result
             return result
@@ -1607,15 +1796,20 @@ class FunctionFactory:
     def _build_snapshot(self):
         """Capture registration state; a failing build must leave no
         partially registered env functions/snippets/ops behind."""
-        return (len(self.arch_builder.environment_functions),
-                len(self.arch_builder.snippets),
-                dict(self.used_ops), dict(self._env_cache),
-                dict(self._snip_cache), dict(self._registered_bodies))
+        return (
+            len(self.arch_builder.environment_functions),
+            len(self.arch_builder.snippets),
+            dict(self.used_ops),
+            dict(self._env_cache),
+            dict(self._snip_cache),
+            dict(self._registered_bodies),
+        )
 
     def _rollback(self, snap):
         n_env, n_snip, ops, env_cache, snip_cache, body_cache = snap
-        self.arch_builder.environment_functions[:] = \
+        self.arch_builder.environment_functions[:] = (
             self.arch_builder.environment_functions[:n_env]
+        )
         self.arch_builder.snippets[:] = self.arch_builder.snippets[:n_snip]
         self.used_ops.clear()
         self.used_ops.update(ops)
@@ -1632,8 +1826,9 @@ class FunctionFactory:
                 return acc
         return None
 
-    def setter_snippet(self, name: str, pvals: list[int],
-                       nargs: int = 0) -> tuple[str, list[int], list[int]]:
+    def setter_snippet(
+        self, name: str, pvals: list[int], nargs: int = 0
+    ) -> tuple[str, list[int], list[int]]:
         """Build the width-instantiated SETTER snippet."""
         key = _fn_key(f"{name}_set", pvals)
         cached = self._snip_cache.get(key)
@@ -1646,19 +1841,22 @@ class FunctionFactory:
             building = self._building = []
         if key in building:
             raise AslUnsupportedError(
-                f"recursive snippet call {key} via {' -> '.join(building)}")
+                f"recursive snippet call {key} via {' -> '.join(building)}"
+            )
         building.append(key)
         snap = self._build_snapshot()
         try:
             acc = self._accessor_for(name, nargs)
             if acc is None or not acc.setter:
                 raise AslUnsupportedError(f"setter {name} without decl")
-            in_widths, _, _ = self._widths_of(acc.params, acc.args,
-                                              acc.setter_arg_ty, pvals)
+            in_widths, _, _ = self._widths_of(
+                acc.params, acc.args, acc.setter_arg_ty, pvals
+            )
             consts = {p.name: v for p, v in zip(acc.params, pvals)}
             in_widths.append(type_width(acc.setter_arg_ty, consts, self.enums))
             snip, out_widths = self._build_accessor_snippet(
-                key, name, acc, pvals, is_setter=True)
+                key, name, acc, pvals, is_setter=True
+            )
             result = (snip, out_widths, in_widths)
             self._snip_cache[key] = result
             return result
@@ -1682,25 +1880,33 @@ class FunctionFactory:
             allow_arbitrary=False,
         )
 
-    def _build_body_snippet(self, key: str, sb: SnippetBuilder,
-                            params: list[A.Param], body_stmts: list,
-                            ret_types: list, consts: dict,
-                            shape: Optional[Shape] = None,
-                            arg_widths: Optional[list[int]] = None,
-                            vec_args: Optional[list[bool]] = None
-                            ) -> tuple[str, list[int]]:
+    def _build_body_snippet(
+        self,
+        key: str,
+        sb: SnippetBuilder,
+        params: list[A.Param],
+        body_stmts: list,
+        ret_types: list,
+        consts: dict,
+        shape: Optional[Shape] = None,
+        arg_widths: Optional[list[int]] = None,
+        vec_args: Optional[list[bool]] = None,
+    ) -> tuple[str, list[int]]:
         """Shared core of _build_snippet/_build_accessor_snippet."""
         t = self._translator(sb, consts)
         t.ret_widths = [t._type_width(ty) for ty in ret_types]
-        # integer returns keep their computed width (unbounded); 
+        # integer returns keep their computed width (unbounded);
         # bitvector returns are narrowed/extended to the declared width
         t.ret_ints = [not isinstance(ty, A.TBits) for ty in ret_types]
         if shape is not None:
             # per-lane instantiation: the body runs in the caller's vector
             # context (inputs arrive per lane)
-            t._vector = {"lanes": shape.lanes_base,
-                         "mult": shape.lanes_mult,
-                         "esize": None, "var": None}
+            t._vector = {
+                "lanes": shape.lanes_base,
+                "mult": shape.lanes_mult,
+                "esize": None,
+                "var": None,
+            }
         _bind_params(t, params, shape, arg_widths, vec_args)
         t.t_stmts(body_stmts)
         out_widths = _emit_returns(t, len(ret_types), shape)
@@ -1708,46 +1914,55 @@ class FunctionFactory:
         self.used_ops.update(sb.operations_map)
         return name, out_widths
 
-    def _build_accessor_snippet(self, key: str, name: str,
-                                acc: A.AccessorDecl,
-                                pvals: list[int],
-                                is_setter: bool = False
-                                ) -> tuple[str, list[int]]:
+    def _build_accessor_snippet(
+        self,
+        key: str,
+        name: str,
+        acc: A.AccessorDecl,
+        pvals: list[int],
+        is_setter: bool = False,
+    ) -> tuple[str, list[int]]:
         """Build a snippet from an accessor GETTER / SETTER body."""
-        kind = "setter" if is_setter else \
-            ("readonly" if acc.is_readonly else "getter")
-        sb = SnippetBuilder(name=key,
-                            attributes=[Attribute("accessor", kind)])
+        kind = "setter" if is_setter else ("readonly" if acc.is_readonly else "getter")
+        sb = SnippetBuilder(name=key, attributes=[Attribute("accessor", kind)])
         consts = {p.name: v for p, v in zip(acc.params, pvals)}
-        _, _, ret_types = self._widths_of(acc.params, acc.args,
-                                          acc.setter_arg_ty, pvals,
-                                          is_setter=is_setter)
+        _, _, ret_types = self._widths_of(
+            acc.params, acc.args, acc.setter_arg_ty, pvals, is_setter=is_setter
+        )
         if is_setter:
             formals = list(acc.args) + [
-                A.Param(name=acc.setter_arg, ty=acc.setter_arg_ty)]
+                A.Param(name=acc.setter_arg, ty=acc.setter_arg_ty)
+            ]
             body = acc.setter or []
         else:
             formals = acc.args
             body = acc.getter or []
 
-        return self._build_body_snippet(key, sb, formals, body, ret_types,
-                                        consts)
+        return self._build_body_snippet(key, sb, formals, body, ret_types, consts)
 
-    def _build_snippet(self, key: str, name: str,
-                       pvals: list[int],
-                       shape: Optional[Shape] = None,
-                       arg_widths: Optional[list[int]] = None,
-                       vec_args: Optional[list[bool]] = None
-                       ) -> tuple[str, list[int]]:
+    def _build_snippet(
+        self,
+        key: str,
+        name: str,
+        pvals: list[int],
+        shape: Optional[Shape] = None,
+        arg_widths: Optional[list[int]] = None,
+        vec_args: Optional[list[bool]] = None,
+    ) -> tuple[str, list[int]]:
         """Build a snippet from an arch.asl function body."""
         fn = self.funcs[name]
         sb = SnippetBuilder(name=key)
         consts = {p.name: v for p, v in zip(fn.params, pvals)}
-        _, _, ret_types = self._widths_of(fn.params, fn.args,
-                                          fn.return_type, pvals)
+        _, _, ret_types = self._widths_of(fn.params, fn.args, fn.return_type, pvals)
 
-        return self._build_body_snippet(key, sb, fn.args, fn.body,
-                                        ret_types, consts,
-                                        shape=shape,
-                                        arg_widths=arg_widths,
-                                        vec_args=vec_args)
+        return self._build_body_snippet(
+            key,
+            sb,
+            fn.args,
+            fn.body,
+            ret_types,
+            consts,
+            shape=shape,
+            arg_widths=arg_widths,
+            vec_args=vec_args,
+        )

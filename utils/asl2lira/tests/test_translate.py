@@ -65,28 +65,45 @@ REPRESENTATIVE = [
 
 # NOTE: Expected env functions
 ENV_NAMES = {
-    "PC64", "BranchTo_64", "BranchNotTaken",
+    "PC64",
+    "BranchTo_64",
+    "BranchNotTaken",
     "AArch64_CallSupervisor",
     "AArch64_AdvSIMDFPAccessTrap",
-    "PhysMemRead", "PhysMemWrite",
+    "PhysMemRead",
+    "PhysMemWrite",
     "CheckSMEEnabled",
-    "CheckSPAlignment", "SMEAccessTrap",
-    "IsFeatureImplemented", "CreateAccDescGPR", "AddressAdd",
-    "BigEndian", "ELStateUsingAArch32K",
-    "ImplementedSMEVectorLength", "ImplementedSVEVectorLength",
-    "EL3SDDUndefPriority", "BranchTargetCheck", "SVEAccessTrap",
+    "CheckSPAlignment",
+    "SMEAccessTrap",
+    "IsFeatureImplemented",
+    "CreateAccDescGPR",
+    "AddressAdd",
+    "BigEndian",
+    "ELStateUsingAArch32K",
+    "ImplementedSMEVectorLength",
+    "ImplementedSVEVectorLength",
+    "EL3SDDUndefPriority",
+    "BranchTargetCheck",
+    "SVEAccessTrap",
 }
 
 # NOTE: Helper snippets derived from arch.asl
 HELPER_SNIPPETS = {
-    "AddWithCarry_32", "AddWithCarry_64",
-    "ShiftReg_32_w32x32x32", "ShiftReg_64_w32x32x32",
-    "DecodeShift", "ConditionHolds",
+    "AddWithCarry_32",
+    "AddWithCarry_64",
+    "ShiftReg_32_w32x32x32",
+    "ShiftReg_64_w32x32x32",
+    "DecodeShift",
+    "ConditionHolds",
 }
 
 DERIVED_SNIPPETS = {
-    "CurrentVL", "CurrentNSVL", "CurrentSVL", "CheckSVEEnabled",
-    "AArch64_CheckFPAdvSIMDEnabled", "Halted",
+    "CurrentVL",
+    "CurrentNSVL",
+    "CurrentSVL",
+    "CheckSVEEnabled",
+    "AArch64_CheckFPAdvSIMDEnabled",
+    "Halted",
 }
 
 
@@ -152,16 +169,13 @@ def test_pstate_system_register(arch):
     assert fields["IT"].msb - fields["IT"].lsb + 1 == 8
     assert fields["M"].msb - fields["M"].lsb + 1 == 5
     # ADC reads PSTATE.C through sys_reg.read
-    adc = _snippet(arch,
-                   "A64_dpreg_addsub_carry_ADC_32_addsub_carry_w64_op0"
-                   "_semantic")
-    assert any(s.kind == "sys_reg.read" and s.specifier == "PSTATE.C"
-               for s in adc.seq)
+    adc = _snippet(
+        arch, "A64_dpreg_addsub_carry_ADC_32_addsub_carry_w64_op0" "_semantic"
+    )
+    assert any(s.kind == "sys_reg.read" and s.specifier == "PSTATE.C" for s in adc.seq)
     # LDR reads PSTATE.EL through sys_reg.read
-    ldr = _snippet(arch,
-                   "A64_ldst_ldst_pos_LDR_32_ldst_pos_w64_opc1_semantic")
-    assert any(s.kind == "sys_reg.read" and s.specifier == "PSTATE.EL"
-               for s in ldr.seq)
+    ldr = _snippet(arch, "A64_ldst_ldst_pos_LDR_32_ldst_pos_w64_opc1_semantic")
+    assert any(s.kind == "sys_reg.read" and s.specifier == "PSTATE.EL" for s in ldr.seq)
 
 
 def test_sysregs_regs_asl(arch, has_regs):
@@ -209,37 +223,44 @@ def test_helper_snippets_wellformed(arch):
 def test_alias_calls(arch):
     def aliases(name):
         s = _snippet(arch, name)
-        return [(st.specifier, st.outputs_types)
-                for st in s.seq if st.kind == "snippet"]
+        return [
+            (st.specifier, st.outputs_types) for st in s.seq if st.kind == "snippet"
+        ]
 
     # ADD imm: SP{}/X{} accessor aliases + AddWithCarry{datasize} +
     # SP{}/X{} setter aliases (the result write)
-    assert aliases(
-        "A64_dpimm_addsub_imm_ADD_32_addsub_imm_w64_op0_semantic") == [
-            ("SP_64", [64]), ("X_64", [64]),
-            ("AddWithCarry_64", [64, 4]),
-            ("SP_set_64", []), ("X_set_64", [])]
+    assert aliases("A64_dpimm_addsub_imm_ADD_32_addsub_imm_w64_op0_semantic") == [
+        ("SP_64", [64]),
+        ("X_64", [64]),
+        ("AddWithCarry_64", [64, 4]),
+        ("SP_set_64", []),
+        ("X_set_64", []),
+    ]
     # ADD shifted: X{} read + ShiftReg + AddWithCarry + X{} setter
-    assert aliases(
-        "A64_dpreg_addsub_shift_ADD_32_addsub_shift_w64_op0_semantic") == [
-            ("X_64", [64]), ("ShiftReg_64_w32x32x32", [64]),
-            ("AddWithCarry_64", [64, 4]), ("X_set_64", [])]
+    assert aliases("A64_dpreg_addsub_shift_ADD_32_addsub_shift_w64_op0_semantic") == [
+        ("X_64", [64]),
+        ("ShiftReg_64_w32x32x32", [64]),
+        ("AddWithCarry_64", [64, 4]),
+        ("X_set_64", []),
+    ]
     # ADC: AddWithCarry with PSTATE.C as carry input
-    assert aliases(
-        "A64_dpreg_addsub_carry_ADC_32_addsub_carry_w64_op0_semantic") == [
-            ("X_64", [64]), ("X_64", [64]),
-            ("AddWithCarry_64", [64, 4]), ("X_set_64", [])]
+    assert aliases("A64_dpreg_addsub_carry_ADC_32_addsub_carry_w64_op0_semantic") == [
+        ("X_64", [64]),
+        ("X_64", [64]),
+        ("AddWithCarry_64", [64, 4]),
+        ("X_set_64", []),
+    ]
     # ShiftReg alias appears in the decode snippet (shift_type operand);
     # EndOfDecode is now a snippet (its Undefined() body is a no-op)
-    assert aliases(
-        "A64_dpreg_addsub_shift_ADD_32_addsub_shift_w64_op0_decode") == [
-            ("EndOfDecode", []), ("EndOfDecode", []),
-            ("DecodeShift", [32])]
+    assert aliases("A64_dpreg_addsub_shift_ADD_32_addsub_shift_w64_op0_decode") == [
+        ("EndOfDecode", []),
+        ("EndOfDecode", []),
+        ("DecodeShift", [32]),
+    ]
 
 
 def test_neon_vector_shapes(arch):
-    s = _snippet(arch,
-                 "A64_simd_dp_asimdsame_ADD_asimdsame_only_e8_w128_U0_semantic")
+    s = _snippet(arch, "A64_simd_dp_asimdsame_ADD_asimdsame_only_e8_w128_U0_semantic")
     seq = s.seq
     reads = [st for st in seq if st.kind == "read" and st.specifier == "_Z"]
     assert len(reads) == 2
@@ -253,9 +274,11 @@ def test_neon_vector_shapes(arch):
 
 
 def test_sve_dynamic_vector_shapes(arch):
-    s = _snippet(arch,
-                 "A64_sve_sve_int_pred_bin_sve_int_bin_pred_arit_0_add_z_p_zz_"
-                 "_e8_opc0_semantic")
+    s = _snippet(
+        arch,
+        "A64_sve_sve_int_pred_bin_sve_int_bin_pred_arit_0_add_z_p_zz_"
+        "_e8_opc0_semantic",
+    )
     seq = s.seq
     p_reads = [st for st in seq if st.kind == "read" and st.specifier == "_P"]
     assert p_reads[0].shape == Shape(16, "VL_div_128")
@@ -302,8 +325,7 @@ def test_ldr_mem_access(arch):
 
 
 def test_stp_mem_access(arch):
-    s = _snippet(arch,
-                 "A64_ldst_ldstpair_off_STP_32_ldstpair_off_w32_L0_opc0_semantic")
+    s = _snippet(arch, "A64_ldst_ldstpair_off_STP_32_ldstpair_off_w32_L0_opc0_semantic")
     text = serialize_statement_seq(s.seq)
     assert "env PhysMemWrite" in text
 
@@ -330,6 +352,7 @@ def test_round_trip(arch, tmp_path):
     round_path = tmp_path / "round.yaml"
     write_arch(arch, str(round_path))
     from lira.arch_ser_yaml import read_arch
+
     arch2 = read_arch(str(round_path))
     assert len(arch2.instructions) == len(arch.instructions)
     assert len(arch2.snippets) == len(arch.snippets)

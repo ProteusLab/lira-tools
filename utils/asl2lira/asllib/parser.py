@@ -1,6 +1,6 @@
 """ASLv1 recursive-descent parser (modern ASL dialect).
 
-Reference: herdtools7/asllib Lexer.mll + Parser.mly (v1), 
+Reference: herdtools7/asllib Lexer.mll + Parser.mly (v1),
 and the mra_tools directive layer (__instruction/__encoding/__decode/...)."""
 
 from __future__ import annotations
@@ -21,31 +21,61 @@ _LAYOUT = (Tok.EOL, Tok.INDENT, Tok.DEDENT)
 
 # binop token -> AST op name
 _BINOP = {
-    Tok.BOR: AslBinop.BOR, Tok.BAND: AslBinop.BAND,
-    Tok.IMPL: AslBinop.IMPL, Tok.BEQ: AslBinop.BEQ,
-    Tok.EQ_EQ: AslBinop.EQ, Tok.NE: AslBinop.NE,
-    Tok.LT: AslBinop.LT, Tok.GT: AslBinop.GT,
-    Tok.LE: AslBinop.LE, Tok.GE: AslBinop.GE,
-    Tok.PLUS: AslBinop.ADD, Tok.MINUS: AslBinop.SUB,
-    Tok.OR: AslBinop.OR, Tok.XOR: AslBinop.XOR,
-    Tok.AND: AslBinop.AND, Tok.COLON_COLON: AslBinop.BV_CONCAT,
+    Tok.BOR: AslBinop.BOR,
+    Tok.BAND: AslBinop.BAND,
+    Tok.IMPL: AslBinop.IMPL,
+    Tok.BEQ: AslBinop.BEQ,
+    Tok.EQ_EQ: AslBinop.EQ,
+    Tok.NE: AslBinop.NE,
+    Tok.LT: AslBinop.LT,
+    Tok.GT: AslBinop.GT,
+    Tok.LE: AslBinop.LE,
+    Tok.GE: AslBinop.GE,
+    Tok.PLUS: AslBinop.ADD,
+    Tok.MINUS: AslBinop.SUB,
+    Tok.OR: AslBinop.OR,
+    Tok.XOR: AslBinop.XOR,
+    Tok.AND: AslBinop.AND,
+    Tok.COLON_COLON: AslBinop.BV_CONCAT,
     Tok.PLUS_PLUS: AslBinop.STR_CONCAT,
-    Tok.PLUS_COLON: AslBinop.FIELD, Tok.STAR_COLON: AslBinop.FIELD_STAR,
-    Tok.MUL: AslBinop.MUL, Tok.RDIV: AslBinop.RDIV,
-    Tok.DIV: AslBinop.DIV, Tok.DIVRM: AslBinop.DIVRM,
-    Tok.MOD: AslBinop.MOD, Tok.SHL: AslBinop.SHL, Tok.SHR: AslBinop.SHR,
+    Tok.PLUS_COLON: AslBinop.FIELD,
+    Tok.STAR_COLON: AslBinop.FIELD_STAR,
+    Tok.MUL: AslBinop.MUL,
+    Tok.RDIV: AslBinop.RDIV,
+    Tok.DIV: AslBinop.DIV,
+    Tok.DIVRM: AslBinop.DIVRM,
+    Tok.MOD: AslBinop.MOD,
+    Tok.SHL: AslBinop.SHL,
+    Tok.SHR: AslBinop.SHR,
     Tok.POW: AslBinop.POW,
 }
 _PREC = {
-    AslBinop.BOR: 1, AslBinop.BAND: 1, AslBinop.IMPL: 1, AslBinop.BEQ: 1,
-    AslBinop.EQ: 2, AslBinop.NE: 2,
-    AslBinop.LT: 3, AslBinop.GT: 3, AslBinop.LE: 3, AslBinop.GE: 3,
-    AslBinop.ADD: 4, AslBinop.SUB: 4, AslBinop.OR: 4, AslBinop.XOR: 4,
+    AslBinop.BOR: 1,
+    AslBinop.BAND: 1,
+    AslBinop.IMPL: 1,
+    AslBinop.BEQ: 1,
+    AslBinop.EQ: 2,
+    AslBinop.NE: 2,
+    AslBinop.LT: 3,
+    AslBinop.GT: 3,
+    AslBinop.LE: 3,
+    AslBinop.GE: 3,
+    AslBinop.ADD: 4,
+    AslBinop.SUB: 4,
+    AslBinop.OR: 4,
+    AslBinop.XOR: 4,
     AslBinop.AND: 4,
-    AslBinop.BV_CONCAT: 4, AslBinop.STR_CONCAT: 4,
-    AslBinop.FIELD: 4, AslBinop.FIELD_STAR: 4,
-    AslBinop.MUL: 5, AslBinop.RDIV: 5, AslBinop.DIV: 5,
-    AslBinop.DIVRM: 5, AslBinop.MOD: 5, AslBinop.SHL: 5, AslBinop.SHR: 5,
+    AslBinop.BV_CONCAT: 4,
+    AslBinop.STR_CONCAT: 4,
+    AslBinop.FIELD: 4,
+    AslBinop.FIELD_STAR: 4,
+    AslBinop.MUL: 5,
+    AslBinop.RDIV: 5,
+    AslBinop.DIV: 5,
+    AslBinop.DIVRM: 5,
+    AslBinop.MOD: 5,
+    AslBinop.SHL: 5,
+    AslBinop.SHR: 5,
     AslBinop.POW: 6,
 }
 _CMP_OPS = frozenset({AslBinop.LT, AslBinop.GT, AslBinop.LE, AslBinop.GE})
@@ -55,13 +85,24 @@ _P_UNOP = 7
 _UNOP = {Tok.BNOT: AslUnop.BNOT, Tok.MINUS: AslUnop.NEG, Tok.NOT: AslUnop.NOT}
 
 # binops banned inside slice expressions
-_SLICE_BANNED = frozenset({
-    AslBinop.LT, AslBinop.GT, AslBinop.BV_CONCAT,
-    AslBinop.FIELD, AslBinop.FIELD_STAR,
-})
+_SLICE_BANNED = frozenset(
+    {
+        AslBinop.LT,
+        AslBinop.GT,
+        AslBinop.BV_CONCAT,
+        AslBinop.FIELD,
+        AslBinop.FIELD_STAR,
+    }
+)
 
-_DIRECTIVE_STMTS = (Tok.UU_FIELD, Tok.UU_ENCODING, Tok.UU_NOP, Tok.UU_UNALLOCATED,
-                    Tok.UU_UNPREDICTABLE, Tok.UU_EXCEPTION_TAKEN)
+_DIRECTIVE_STMTS = (
+    Tok.UU_FIELD,
+    Tok.UU_ENCODING,
+    Tok.UU_NOP,
+    Tok.UU_UNALLOCATED,
+    Tok.UU_UNPREDICTABLE,
+    Tok.UU_EXCEPTION_TAKEN,
+)
 
 
 class Parser:
@@ -132,14 +173,15 @@ class Parser:
             raise AslParseError(
                 f"expected {tok.name}"
                 + (f" {value!r}" if value is not None else "")
-                + f", got {t.tok.name}", t.pos)
+                + f", got {t.tok.name}",
+                t.pos,
+            )
         return self.consume()
 
     def expect_raw(self, tok: Tok) -> Token:
         t = self.peek_raw(0)
         if t.tok != tok:
-            raise AslParseError(
-                f"expected {tok.name}, got {t.tok.name}", t.pos)
+            raise AslParseError(f"expected {tok.name}, got {t.tok.name}", t.pos)
         return self.consume_raw()
 
     def expect_ident(self) -> str:
@@ -158,8 +200,7 @@ class Parser:
     # Expressions
     # ------------------------------------------------------------------
 
-    def parse_expr(self, rhs_min: int = 0,
-                   banned: frozenset = frozenset()) -> A.Expr:
+    def parse_expr(self, rhs_min: int = 0, banned: frozenset = frozenset()) -> A.Expr:
         left = self._parse_unop_or_primary()
         while True:
             while True:
@@ -170,19 +211,20 @@ class Parser:
                 prec = _PREC[op]
                 if prec < rhs_min:
                     break
-                if prec == 3 and isinstance(left, A.Binop) \
-                        and left.op in _CMP_OPS:
-                    raise self._error(
-                        "non-associative comparison, parenthesise", t.pos)
+                if prec == 3 and isinstance(left, A.Binop) and left.op in _CMP_OPS:
+                    raise self._error("non-associative comparison, parenthesise", t.pos)
                 if prec == 3 and isinstance(left, A.Pattern):
                     raise self._error("non-associative comparison", t.pos)
                 # mask pattern special-case: e == '11x0' / e != '11x0'
-                if op in (AslBinop.EQ, AslBinop.NE) \
-                        and self.peek(1).tok == Tok.MASK_LIT:
+                if (
+                    op in (AslBinop.EQ, AslBinop.NE)
+                    and self.peek(1).tok == Tok.MASK_LIT
+                ):
                     self.consume()
                     m = self.consume()
-                    left = A.Pattern(left, [A.PatMask(m.value, m.pos)],
-                                     op == AslBinop.NE, t.pos)
+                    left = A.Pattern(
+                        left, [A.PatMask(m.value, m.pos)], op == AslBinop.NE, t.pos
+                    )
                     continue
                 self.consume()
                 rmin = prec if op in _RIGHT_ASSOC else prec + 1
@@ -635,9 +677,12 @@ class Parser:
     # Statements
     # ------------------------------------------------------------------
 
-    def parse_stmts(self, terminators: frozenset = frozenset(),
-                    dedent_col: Optional[int] = None,
-                    tree_mode: bool = False) -> list[A.Stmt]:
+    def parse_stmts(
+        self,
+        terminators: frozenset = frozenset(),
+        dedent_col: Optional[int] = None,
+        tree_mode: bool = False,
+    ) -> list[A.Stmt]:
         stmts: list[A.Stmt] = []
         while True:
             t = self.peek_raw(0)
@@ -752,8 +797,9 @@ class Parser:
             self.consume()
             c = self.parse_expr()
             self.expect(Tok.THEN)
-            elsifs.append((c, self.parse_stmts(
-                frozenset({Tok.ELSE, Tok.ELSIF, Tok.END}))))
+            elsifs.append(
+                (c, self.parse_stmts(frozenset({Tok.ELSE, Tok.ELSIF, Tok.END})))
+            )
         else_: list[A.Stmt] = []
         if self.at(Tok.ELSE):
             self.consume()
@@ -775,8 +821,7 @@ class Parser:
                 self.consume()
                 where = self.parse_expr()
             self.expect(Tok.ARROW)
-            stmts = self.parse_stmts(
-                frozenset({Tok.WHEN, Tok.OTHERWISE, Tok.END}))
+            stmts = self.parse_stmts(frozenset({Tok.WHEN, Tok.OTHERWISE, Tok.END}))
             alts.append(A.CaseAlt(pats, where, stmts, wt.pos))
         otherwise: Optional[list[A.Stmt]] = None
         if self.at(Tok.OTHERWISE):
@@ -846,8 +891,7 @@ class Parser:
         stmts: list[A.Stmt] = []
         while True:
             rt = self.peek_raw(0)
-            if rt.tok in (Tok.EOL, Tok.DEDENT, Tok.EOF,
-                          Tok.WHEN, Tok.OTHERWISE):
+            if rt.tok in (Tok.EOL, Tok.DEDENT, Tok.EOF, Tok.WHEN, Tok.OTHERWISE):
                 break
             stmts.append(self.parse_stmt(tree_mode=True))
         self._skip_raw_eols()
@@ -915,8 +959,12 @@ class Parser:
             self.consume()
             name = self.expect_ident()
             return A.DirectiveStmt("__encoding", [name], t.pos)
-        if t.tok in (Tok.UU_NOP, Tok.UU_UNALLOCATED, Tok.UU_UNPREDICTABLE,
-                     Tok.UU_EXCEPTION_TAKEN):
+        if t.tok in (
+            Tok.UU_NOP,
+            Tok.UU_UNALLOCATED,
+            Tok.UU_UNPREDICTABLE,
+            Tok.UU_EXCEPTION_TAKEN,
+        ):
             self.consume()
             return A.DirectiveStmt(t.value, [], t.pos)
         raise self._error(f"unexpected directive {t.tok.name}", t.pos)
@@ -1134,8 +1182,9 @@ class Parser:
         body = self.parse_stmts(frozenset({Tok.END}))
         self.expect(Tok.END)
         self.expect(Tok.SEMICOLON)
-        return A.FuncDecl(name, params, args, return_type, body,
-                          qualifier, override, recurse, ft.pos)
+        return A.FuncDecl(
+            name, params, args, return_type, body, qualifier, override, recurse, ft.pos
+        )
 
     def _parse_braced_params(self) -> list[A.Param]:
         params: list[A.Param] = []
@@ -1180,12 +1229,19 @@ class Parser:
 
     def parse_global(self):
         t = self.peek(0)
-        kw = {Tok.LET: "let", Tok.CONSTANT: "constant", Tok.VAR: "var",
-              Tok.CONFIG: "config"}[t.tok]
+        kw = {
+            Tok.LET: "let",
+            Tok.CONSTANT: "constant",
+            Tok.VAR: "var",
+            Tok.CONFIG: "config",
+        }[t.tok]
         self.consume()
         # `var a, b : ty;`
-        if kw == "var" and self.peek(0).tok == Tok.IDENT \
-                and self.peek(1).tok == Tok.COMMA:
+        if (
+            kw == "var"
+            and self.peek(0).tok == Tok.IDENT
+            and self.peek(1).tok == Tok.COMMA
+        ):
             names = self._parse_ident_list(Tok.COLON)
             self.expect(Tok.COLON)
             ty = self.parse_type()
@@ -1259,8 +1315,18 @@ class Parser:
             raise self._error("expected getter or setter", self.peek(0).pos)
         self.expect(Tok.END)
         self.expect(Tok.SEMICOLON)
-        return A.AccessorDecl(name, params, args, setter_arg, setter_ty,
-                              getter, setter or [], readonly, override, at.pos)
+        return A.AccessorDecl(
+            name,
+            params,
+            args,
+            setter_arg,
+            setter_ty,
+            getter,
+            setter or [],
+            readonly,
+            override,
+            at.pos,
+        )
 
     # ------------------------------------------------------------------
     # mra_tools directive declarations
@@ -1290,7 +1356,8 @@ class Parser:
                 self._skip_raw_eols()
             else:
                 raise self._error(
-                    f"unexpected token in __instruction: {t.tok.name}", t.pos)
+                    f"unexpected token in __instruction: {t.tok.name}", t.pos
+                )
         self.expect_raw(Tok.DEDENT)
         return A.Instruction(name, encodings, execute, postdecode)
 
@@ -1340,10 +1407,20 @@ class Parser:
                 postdecode = self.parse_directive_block()
             else:
                 raise self._error(
-                    f"unexpected token in __encoding: {t.tok.name}", t.pos)
+                    f"unexpected token in __encoding: {t.tok.name}", t.pos
+                )
         self.expect_raw(Tok.DEDENT)
-        return A.Encoding(name, instruction_set, fields, opcode, guard,
-                          unpredictables, decode, postdecode, t.pos)
+        return A.Encoding(
+            name,
+            instruction_set,
+            fields,
+            opcode,
+            guard,
+            unpredictables,
+            decode,
+            postdecode,
+            t.pos,
+        )
 
     def parse_directive_block(self) -> list[A.Stmt]:
         # current token is the __decode/__execute/__postdecode directive
@@ -1409,8 +1486,7 @@ class Parser:
                 self.expect(Tok.RBRACKET)
             self.expect(Tok.OF)
             if lo is None or hi is None:
-                raise self._error("register array bounds must be constant",
-                                  t.pos)
+                raise self._error("register array bounds must be constant", t.pos)
             array_lo, array_hi = lo, hi
             t = self.peek(0)
         self.expect(Tok.UU_REGISTER)

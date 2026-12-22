@@ -75,20 +75,26 @@ def main(argv=None) -> int:
         prog="asl2lira",
         description="Convert mra_tools ASL to LIRA IR.",
     )
-    ap.add_argument("--asl-path", required=True,
-                    help="directory with mra_tools .asl files")
-    ap.add_argument("--files",
-                    default="arch.asl,arch_instrs.asl,arch_decode.asl,regs.asl",
-                    help="comma-separated .asl files to parse")
-    ap.add_argument("--instrs", default="",
-                    help="comma-separated instruction names to keep "
-                         "(empty = all)")
-    ap.add_argument("--funcs", default="",
-                    help="comma-separated function names to keep (empty = all)")
-    ap.add_argument("--stats", action="store_true",
-                    help="print parse statistics")
-    ap.add_argument("--output", default=None,
-                    help="LIRA IR YAML output path")
+    ap.add_argument(
+        "--asl-path", required=True, help="directory with mra_tools .asl files"
+    )
+    ap.add_argument(
+        "--files",
+        default="arch.asl,arch_instrs.asl,arch_decode.asl,regs.asl",
+        help="comma-separated .asl files to parse",
+    )
+    ap.add_argument(
+        "--instrs",
+        default="",
+        help="comma-separated instruction names to keep " "(empty = all)",
+    )
+    ap.add_argument(
+        "--funcs",
+        default="",
+        help="comma-separated function names to keep (empty = all)",
+    )
+    ap.add_argument("--stats", action="store_true", help="print parse statistics")
+    ap.add_argument("--output", default=None, help="LIRA IR YAML output path")
     args = ap.parse_args(argv)
 
     instr_filter = set(_split(args.instrs))
@@ -107,12 +113,17 @@ def main(argv=None) -> int:
             return 1
         decls = tree.decls
         if instr_filter:
-            decls = [d for d in decls
-                     if not isinstance(d, A.Instruction)
-                     or d.name in instr_filter]
+            decls = [
+                d
+                for d in decls
+                if not isinstance(d, A.Instruction) or d.name in instr_filter
+            ]
         if func_filter:
-            decls = [d for d in decls
-                     if not isinstance(d, A.FuncDecl) or d.name in func_filter]
+            decls = [
+                d
+                for d in decls
+                if not isinstance(d, A.FuncDecl) or d.name in func_filter
+            ]
         all_decls.extend(decls)
         logging.info("parsed %d top-level decls", len(decls))
         if args.stats:
@@ -160,8 +171,11 @@ def _collect_enums(decls: list) -> dict[str, int]:
             for i, item in enumerate(d.ty.items):
                 enums[item] = i
         # v1 `constant NAME : bits(n) = '...';` globals (EL0..EL3 etc.)
-        elif (isinstance(d, A.GlobalStorage) and d.kind == "constant"
-              and isinstance(d.init, A.Literal)):
+        elif (
+            isinstance(d, A.GlobalStorage)
+            and d.kind == "constant"
+            and isinstance(d.init, A.Literal)
+        ):
             lit = d.init
             if lit.kind == AslLitKind.BITS:
                 enums[d.name] = int(lit.value, 2)
@@ -176,8 +190,7 @@ def _collect_enums(decls: list) -> dict[str, int]:
     return enums
 
 
-def _collect_sys_regs(decls: list,
-                      builder: ArchBuilder) -> dict[str, SystemRegister]:
+def _collect_sys_regs(decls: list, builder: ArchBuilder) -> dict[str, SystemRegister]:
     """System-register context: {name -> SystemRegister}"""
     sys_regs: dict = {}
     for d in decls:
@@ -194,21 +207,23 @@ def _collect_sys_regs(decls: list,
             if key in seen:
                 continue
             seen.add(key)
-            fields.append(SystemRegisterField(name=name, attributes=[],
-                                              lsb=lsb, msb=msb))
+            fields.append(
+                SystemRegisterField(name=name, attributes=[], lsb=lsb, msb=msb)
+            )
         sys_regs[d.name] = SystemRegister(
-            name=d.name, attributes=[], size=d.size, fields=fields)
+            name=d.name, attributes=[], size=d.size, fields=fields
+        )
 
-    pstate = next((d for d in decls
-                   if isinstance(d, A.GlobalStorage) and d.name == "PSTATE"),
-                  None)
+    pstate = next(
+        (d for d in decls if isinstance(d, A.GlobalStorage) and d.name == "PSTATE"),
+        None,
+    )
 
     if pstate is None:
         raise AslError("arch.asl PSTATE collection declaration not found")
 
     pstate_fields = [
-        (f.name, int(f.ty.width.value.replace("_", ""), 0))
-        for f in pstate.ty.fields
+        (f.name, int(f.ty.width.value.replace("_", ""), 0)) for f in pstate.ty.fields
     ]
     sys_regs["PSTATE"] = arch_model.pack_fields("PSTATE", pstate_fields)
     for sr in sys_regs.values():
@@ -217,16 +232,18 @@ def _collect_sys_regs(decls: list,
     return sys_regs
 
 
-def _build_factory(decls: list, builder: ArchBuilder, enums: dict,
-                   sys_regs: dict) -> FunctionFactory:
+def _build_factory(
+    decls: list, builder: ArchBuilder, enums: dict, sys_regs: dict
+) -> FunctionFactory:
     """Register contract envs and collect the ASL function context."""
     for func in arch_model.CONTRACT_ENVS.values():
         builder.add_env_func(func)
 
     instructions = [d for d in decls if isinstance(d, A.Instruction)]
     if not instructions:
-        raise AslError("no instructions to translate "
-                       "(pass --instrs with arch_instrs.asl names)")
+        raise AslError(
+            "no instructions to translate " "(pass --instrs with arch_instrs.asl names)"
+        )
 
     funcs = {d.name: d for d in decls if isinstance(d, A.FuncDecl)}
 
@@ -254,8 +271,13 @@ def _build_factory(decls: list, builder: ArchBuilder, enums: dict,
     )
 
 
-def _translate_instructions(decls: list, builder: ArchBuilder, enums: dict,
-                            factory: FunctionFactory, output: str) -> None:
+def _translate_instructions(
+    decls: list,
+    builder: ArchBuilder,
+    enums: dict,
+    factory: FunctionFactory,
+    output: str,
+) -> None:
     """Emit one LIRA Instruction per decode variant; build and write."""
     instructions = [d for d in decls if isinstance(d, A.Instruction)]
     # decode tree: {__encoding name: [TreeLeaf, ...]} for the A64 tree
@@ -265,8 +287,15 @@ def _translate_instructions(decls: list, builder: ArchBuilder, enums: dict,
             tree_leaves = _tree_walk.leaves_by_encoding(d)
             break
     for inst in instructions:
-        translate_instruction(inst, builder, enums, factory.contract_envs,
-                              factory, factory.used_ops, tree_leaves)
+        translate_instruction(
+            inst,
+            builder,
+            enums,
+            factory.contract_envs,
+            factory,
+            factory.used_ops,
+            tree_leaves,
+        )
 
     for op in factory.used_ops.values():
         builder.add_operation(op)
@@ -274,8 +303,9 @@ def _translate_instructions(decls: list, builder: ArchBuilder, enums: dict,
     arch = builder.build()
     Path(output).parent.mkdir(parents=True, exist_ok=True)
     write_arch(arch, output)
-    logging.info("asl2lira: converted %d instruction(s) to %s",
-                 len(arch.instructions), output)
+    logging.info(
+        "asl2lira: converted %d instruction(s) to %s", len(arch.instructions), output
+    )
 
 
 if __name__ == "__main__":

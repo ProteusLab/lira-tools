@@ -53,8 +53,7 @@ def iter_exprs(node: Any) -> Iterator[A.Expr]:
         if not isinstance(n, A.Expr):
             continue
         yield n
-        stack.extend(reversed([c for c in children(n)
-                               if isinstance(c, A.Expr)]))
+        stack.extend(reversed([c for c in children(n) if isinstance(c, A.Expr)]))
 
 
 class VisitorBase:
