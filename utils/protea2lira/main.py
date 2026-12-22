@@ -24,6 +24,12 @@ from utils.protea2lira.context import (
     width_of,
 )
 
+# Protea register attributes known to the LIRA tools (pc is the PC register)
+REG_ATTRS = {
+    attr.RegAttr.ZERO.value: attr.ZERO_ATTR,
+    attr.RegAttr.LINK.value: attr.LINK_ATTR,
+}
+
 
 def _normalize(node):
     if isinstance(node, dict):
@@ -494,10 +500,7 @@ def convert(ir_data):
                 arch.Register(
                     name=reg["name"],
                     width=Shape(lanes_base=reg["size"]),
-                    attributes=[
-                        (attr.ZERO_ATTR if a == "zero" else arch.Attribute(a, ""))
-                        for a in attrs
-                    ],
+                    attributes=[REG_ATTRS.get(a, arch.Attribute(a, "")) for a in attrs],
                 )
             )
 
