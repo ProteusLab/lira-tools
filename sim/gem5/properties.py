@@ -6,13 +6,15 @@
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
 
+from lib.attributes import RegAttr
 from lib.nodes import Const, DynConst, EnvCall, Input, Op, Output, ReadReg, WriteReg
 from lib.operand import Variable
 from lib.regfile import Register
 
 from lira.ir_ops import BaseOp
 
-from sim.gem5.flags import Flag, OpClass
+from sim.gem5.flags import Flag
+from sim.gem5.func_unit import OpClass
 from sim.gem5.interface import GetPC, Load, MemInterface, SetPC, Store
 
 DIV_OPS = {BaseOp.DIV_S, BaseOp.DIV_U, BaseOp.REM_S, BaseOp.REM_U}
@@ -86,7 +88,7 @@ class Properties:
             return OpClass.No_OpClass
         return OpClass.IntAlu
 
-    def gem5_flags(self, link_regs: Set[int]) -> Tuple[List[Flag], List[str]]:
+    def gem5_flags(self) -> Tuple[List[Flag], List[str]]:
         """Returns flags set unconditionally and C++ statements setting flags
         that depend on decoded register numbers."""
         flags: List[Flag] = []
@@ -106,23 +108,21 @@ class Properties:
         flags.append(Flag.IsCondControl if ctl.conditional else Flag.IsUncondControl)
         flags.append(Flag.IsDirectControl if ctl.direct else Flag.IsIndirectControl)
 
-        if not link_regs:
-            return flags, cond
+        # link registers are marked with the link attribute in the IR.
+        def is_link(reg: Optional[Register]) -> Optional[str]:
+            links = reg.rf.indices(RegAttr.LINK) if reg is not None else []
+            if not links:
+                return None
+            return "(" + " || ".join(f"{reg.name} == {i}" for i in links) + ")"
 
-        # Return address stack hints, RISC-V spec "Unconditional Jumps".
-        def is_link(reg: Register) -> str:
-            checks = " || ".join(f"{reg.name} == {i}" for i in sorted(link_regs))
-            return f"({checks})"
-
-        if ctl.link is not None:
-            cond.append(f"if ({is_link(ctl.link)}) flags[{Flag.IsCall}] = true;")
-        if not ctl.direct and ctl.target_reg is not None:
-            ret = is_link(ctl.target_reg)
-            if ctl.link is not None:
-                ret += (
-                    f" && (!{is_link(ctl.link)}"
-                    f" || {ctl.target_reg.name} != {ctl.link.name})"
-                )
+        link = is_link(ctl.link)
+        if link is not None:
+            cond.append(f"if ({link}) flags[{Flag.IsCall}] = true;")
+        target = None if ctl.direct else is_link(ctl.target_reg)
+        if target is not None:
+            ret = target
+            if link is not None:
+                ret += f" && (!{link} || {ctl.target_reg.name} != {ctl.link.name})"
             cond.append(f"if ({ret}) flags[{Flag.IsReturn}] = true;")
         return flags, cond
 

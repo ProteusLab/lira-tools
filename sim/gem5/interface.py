@@ -11,10 +11,9 @@ from sim.gem5.flags import Flag
 
 
 def check_fault(expr: str) -> str:
-    return f"""{{
-  Fault fault = {expr};
-  if (fault != NoFault) return fault;
-}}"""
+    # fault is declared at the beginning of every generated method
+    return f"""fault = {expr};
+if (fault != NoFault) return fault;"""
 
 
 class Gem5Interface(Interface):
@@ -48,7 +47,7 @@ class Load(MemInterface):
         return check_fault(f"readMemAtomicLE(xc, traceData, {inputs[0]}, {out}, 0)")
 
     def initiate(self, inputs: List[Variable], out: Optional[Variable] = None) -> str:
-        return f"return initiateMemRead(xc, traceData, {inputs[0]}, {out}, 0);"
+        return check_fault(f"initiateMemRead(xc, traceData, {inputs[0]}, {out}, 0)")
 
     def complete(self, out: Optional[Variable] = None) -> str:
         return f"getMemLE(pkt, {out}, traceData);"

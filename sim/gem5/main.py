@@ -10,6 +10,7 @@ from lib.driver import Driver
 from lib.target import import_target_modules
 
 from sim.gem5.emitter import Gem5Emitter
+from sim.gem5.instruction import Gem5Instruction
 
 
 def main() -> None:
@@ -32,8 +33,7 @@ def main() -> None:
     target = importlib.import_module(f"sim.gem5.target.{args.arch_target}")
 
     emitter = Gem5Emitter(
-        Driver(args.ir_path),
-        link_registers=target.LINK_REGISTERS,
+        Driver(args.ir_path, Gem5Instruction),
         isa=target.ISA,
     )
     Driver.write_artifacts(args.out_dir, emitter.artifacts())

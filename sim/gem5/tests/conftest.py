@@ -15,21 +15,26 @@ from lira.arch_ser_yaml import write_arch
 from lira.ir import Shape
 from lira.ir_builder import ArchBuilder, SnippetBuilder
 
-from lib.attributes import PC_ATTR, ZERO_ATTR
+from lib.attributes import LINK_ATTR, PC_ATTR, ZERO_ATTR
 from lib.driver import Driver
 from lib.target import import_target_modules
 
 import_target_modules("RISC_V", "lib", "sim.gem5")
 
 from sim.gem5.emitter import Gem5Emitter
-from sim.gem5.target.RISC_V import ISA, LINK_REGISTERS
+from sim.gem5.instruction import Gem5Instruction
+from sim.gem5.target.RISC_V import ISA
 
-REGS = RegisterFile(
-    "XRegs",
-    [],
-    Shape(32),
-    [Register(f"x{i}", Shape(32), [ZERO_ATTR] if i == 0 else []) for i in range(32)],
-)
+# x0 is the zero register, x1 and x5 are the link registers
+REG_ATTRS = {0: [ZERO_ATTR], 1: [LINK_ATTR], 5: [LINK_ATTR]}
+
+
+def register_file(attrs):
+    regs = [Register(f"x{i}", Shape(32), attrs.get(i, [])) for i in range(32)]
+    return RegisterFile("XRegs", [], Shape(32), regs)
+
+
+REGS = register_file(REG_ATTRS)
 
 GET_PC = EnvironmentFunction("getPC", [PC_ATTR], [], [32])
 SET_PC = EnvironmentFunction("setPC", [PC_ATTR], [32], [])
@@ -126,11 +131,11 @@ INSTRUCTIONS = {
 
 @pytest.fixture
 def make_emitter(tmp_path):
-    def make(instructions, extra_envs=()):
+    def make(instructions, extra_envs=(), regs=REGS):
         arch = ArchBuilder(
             name="TestArch", pc=Register("PC", Shape(32), [PC_ATTR]), attributes=[]
         )
-        arch.add_register_file(REGS)
+        arch.add_register_file(regs)
         for env in (
             GET_PC,
             SET_PC,
@@ -178,7 +183,7 @@ def make_emitter(tmp_path):
 
         path = tmp_path / "arch.yaml"
         write_arch(arch.build(), path)
-        return Gem5Emitter(Driver(path), LINK_REGISTERS, ISA)
+        return Gem5Emitter(Driver(path, Gem5Instruction), ISA)
 
     return make
 
@@ -196,3 +201,10 @@ def insts(emitter):
 @pytest.fixture
 def memcpy_inst():
     return {"memcpy": (memcpy, ["rs1", "rs2"])}
+
+
+@pytest.fixture
+def insts_without_links(make_emitter):
+    regs = register_file({0: [ZERO_ATTR]})
+    emitter = make_emitter(INSTRUCTIONS, regs=regs)
+    return {inst.snake_name: inst for inst in emitter.insts}
