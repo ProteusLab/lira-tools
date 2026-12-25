@@ -14,7 +14,7 @@ from lira.ir import Shape, StatementSeq
 from lira.ir_builder import ArchBuilder, SnippetBuilder
 from lira.ir_ops import Add, And, Eq, ExtractLow, Lsl, Orr
 
-from lib.attributes import PC_ATTR
+from lib.attributes import RegAttr
 
 import cpp.base_ops
 import cpp.target.RISC_V.base_ops
@@ -22,7 +22,7 @@ import cpp.target.RISC_V.base_ops
 
 @pytest.fixture
 def arch():
-    pc = Register("PC", Shape(32), [PC_ATTR])
+    pc = Register("PC", Shape(32), [RegAttr.PC.attribute])
     builder = ArchBuilder(name="TestArch", pc=pc, attributes=[])
 
     regs = [Register(f"x{i}", Shape(32)) for i in range(4)]
