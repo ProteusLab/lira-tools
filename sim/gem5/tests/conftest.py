@@ -15,7 +15,7 @@ from lira.arch_ser_yaml import write_arch
 from lira.ir import Shape
 from lira.ir_builder import ArchBuilder, SnippetBuilder
 
-from lib.attributes import LINK_ATTR, PC_ATTR, ZERO_ATTR
+from lib.attributes import InterfaceAttr, RegAttr
 from lib.driver import Driver
 from lib.target import import_target_modules
 
@@ -26,7 +26,11 @@ from sim.gem5.instruction import Gem5Instruction
 from sim.gem5.target.RISC_V import ISA
 
 # x0 is the zero register, x1 and x5 are the link registers
-REG_ATTRS = {0: [ZERO_ATTR], 1: [LINK_ATTR], 5: [LINK_ATTR]}
+REG_ATTRS = {
+    0: [RegAttr.ZERO.attribute],
+    1: [RegAttr.LINK.attribute],
+    5: [RegAttr.LINK.attribute],
+}
 
 
 def register_file(attrs):
@@ -36,14 +40,31 @@ def register_file(attrs):
 
 REGS = register_file(REG_ATTRS)
 
-GET_PC = EnvironmentFunction("getPC", [PC_ATTR], [], [32])
-SET_PC = EnvironmentFunction("setPC", [PC_ATTR], [32], [])
-READ_MEM = EnvironmentFunction("readMem32", [], [32], [32])
-WRITE_MEM = EnvironmentFunction("writeMem32", [], [32, 32], [])
-SYS_CALL = EnvironmentFunction("sysCall", [], [], [])
-BREAK_POINT = EnvironmentFunction("breakPoint", [], [], [])
-MEM_BARRIER = EnvironmentFunction("memBarrier", [], [], [])
-INST_BARRIER = EnvironmentFunction("instBarrier", [], [], [])
+GET_PC = EnvironmentFunction("getPC", [RegAttr.PC.attribute], [], [32])
+SET_PC = EnvironmentFunction("setPC", [RegAttr.PC.attribute], [32], [])
+READ_MEM = EnvironmentFunction(
+    "readMem32", [InterfaceAttr.MEM_READ.attribute], [32], [32]
+)
+WRITE_MEM = EnvironmentFunction(
+    "writeMem32", [InterfaceAttr.MEM_WRITE.attribute], [32, 32], []
+)
+SYS_CALL = EnvironmentFunction(
+    "sysCall", [InterfaceAttr.TRAP.attribute, InterfaceAttr.SYS.attribute], [], []
+)
+BREAK_POINT = EnvironmentFunction("breakPoint", [InterfaceAttr.TRAP.attribute], [], [])
+MEM_BARRIER = EnvironmentFunction(
+    "memBarrier",
+    [
+        InterfaceAttr.BARRIER.attribute,
+        InterfaceAttr.MEM_READ.attribute,
+        InterfaceAttr.MEM_WRITE.attribute,
+    ],
+    [],
+    [],
+)
+INST_BARRIER = EnvironmentFunction(
+    "instBarrier", [InterfaceAttr.BARRIER.attribute], [], []
+)
 
 
 def add(b):
@@ -133,7 +154,9 @@ INSTRUCTIONS = {
 def make_emitter(tmp_path):
     def make(instructions, extra_envs=(), regs=REGS):
         arch = ArchBuilder(
-            name="TestArch", pc=Register("PC", Shape(32), [PC_ATTR]), attributes=[]
+            name="TestArch",
+            pc=Register("PC", Shape(32), [RegAttr.PC.attribute]),
+            attributes=[],
         )
         arch.add_register_file(regs)
         for env in (
@@ -205,6 +228,6 @@ def memcpy_inst():
 
 @pytest.fixture
 def insts_without_links(make_emitter):
-    regs = register_file({0: [ZERO_ATTR]})
+    regs = register_file({0: [RegAttr.ZERO.attribute]})
     emitter = make_emitter(INSTRUCTIONS, regs=regs)
     return {inst.snake_name: inst for inst in emitter.insts}

@@ -66,8 +66,9 @@ build uses a one-line `src/arch/riscv/isa/lira.isa` with
 Flags, `OpClass` and the split of memory accesses are derived from the semantics,
 so a new instruction usually needs no changes here. The exceptions are:
 
-- **A new environment function**: implement a `Gem5Interface` and register it with
-  `interface_serves` in `target/<arch>/interface.py`.
+- **A new environment function**: implement an `Interface` and register it with
+  `interface_serves` in `target/<arch>/interface.py`. Its flags are derived from
+  the `InterfaceAttr` attributes of the function in the IR.
 - **Several memory accesses in one instruction**: not supported, the generator
   reports an error.
 
