@@ -1,6 +1,6 @@
 from typing import List
 
-from lib.attributes import RegAttr, has_reg_attr
+from lib.attributes import RegAttr
 from lib.operand import Variable
 from lib.regfile import IRegFile, Register
 
@@ -17,9 +17,7 @@ if (traceData) {{ traceData->setData({self.reg_class}, {value}); }}"""
 
     def indices(self, member: RegAttr) -> List[int]:
         """Numbers of the registers marked with the attribute."""
-        return [
-            i for i, r in enumerate(self.rf.regs) if has_reg_attr(r.attributes, member)
-        ]
+        return [i for i, r in enumerate(self.rf.regs) if member.is_in(r.attributes)]
 
     def reg_id(self, reg: Register) -> str:
         reg_id = f"{self.reg_class}[{reg.name}]"

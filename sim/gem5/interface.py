@@ -2,12 +2,10 @@
 # gem5 bindings of the LIRA environment functions
 
 from abc import abstractmethod
-from typing import ClassVar, List, Optional
+from typing import List, Optional
 
 from lib.interface import Interface
 from lib.operand import Variable
-
-from sim.gem5.flags import Flag
 
 
 def check_fault(expr: str) -> str:
@@ -16,11 +14,7 @@ def check_fault(expr: str) -> str:
 if (fault != NoFault) return fault;"""
 
 
-class Gem5Interface(Interface):
-    flags: ClassVar[List[Flag]] = []
-
-
-class MemInterface(Gem5Interface):
+class MemInterface(Interface):
     def __call__(self, inputs: List[Variable], out: Optional[Variable] = None) -> str:
         return self.atomic(inputs, out)
 
@@ -65,7 +59,7 @@ class Store(MemInterface):
         return ""
 
 
-class GetPC(Gem5Interface):
+class GetPC(Interface):
     def __init__(self, func, pc=None):
         super().__init__(func)
         self.pc = pc
@@ -74,7 +68,7 @@ class GetPC(Gem5Interface):
         return f"{out} = xc->pcState().instAddr();"
 
 
-class SetPC(Gem5Interface):
+class SetPC(Interface):
     def __init__(self, func, pc=None):
         super().__init__(func)
         self.pc = pc
@@ -87,19 +81,7 @@ class SetPC(Gem5Interface):
 }}"""
 
 
-class MemBarrier(Gem5Interface):
-    flags: ClassVar[List[Flag]] = [Flag.IsReadBarrier, Flag.IsWriteBarrier]
-
-    def __call__(self, inputs: List[Variable], out: Optional[Variable] = None) -> str:
-        return ""
-
-
-class InstBarrier(Gem5Interface):
-    flags: ClassVar[List[Flag]] = [
-        Flag.IsNonSpeculative,
-        Flag.IsSerializeAfter,
-        Flag.IsSquashAfter,
-    ]
-
+class Barrier(Interface):
+    # No code: a barrier is only expressed by the instruction flags
     def __call__(self, inputs: List[Variable], out: Optional[Variable] = None) -> str:
         return ""

@@ -3,16 +3,17 @@
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
 
-from lib.attributes import RegAttr
+from lib.attributes import InterfaceAttr, RegAttr
 from lib.nodes import Const, DynConst, EnvCall, Input, Op, Output, ReadReg, WriteReg
 from lib.operand import Variable
 from lib.regfile import Register
 
+from lira.arch import Attribute
 from lira.ir_ops import BaseOp
 
 from sim.gem5.flags import Flag
 from sim.gem5.func_unit import OpClass
-from sim.gem5.interface import GetPC, Load, MemInterface, SetPC, Store
+from sim.gem5.interface import GetPC, MemInterface, SetPC
 
 DIV_OPS = {BaseOp.DIV_S, BaseOp.DIV_U, BaseOp.REM_S, BaseOp.REM_U}
 
@@ -65,7 +66,7 @@ class Properties:
     int_regs: bool = False
     # semantic_base of every operation
     ops: Set[str] = field(default_factory=set)
-    # Flags of non-memory env interfaces
+    # Flags of the traps and barriers
     effect_flags: List[Flag] = field(default_factory=list)
     control: Optional[Control] = None
 
@@ -204,6 +205,24 @@ def _analyze_control(graph: _Graph, inst_size: int) -> Optional[Control]:
     )
 
 
+def _effect_flags(attrs: List[Attribute]) -> List[Flag]:
+    flags: List[Flag] = []
+    if InterfaceAttr.TRAP.is_in(attrs):
+        flags += [Flag.IsSerializeAfter, Flag.IsNonSpeculative]
+    if InterfaceAttr.SYS.is_in(attrs):
+        flags.append(Flag.IsSyscall)
+    if InterfaceAttr.BARRIER.is_in(attrs):
+        read = InterfaceAttr.MEM_READ.is_in(attrs)
+        write = InterfaceAttr.MEM_WRITE.is_in(attrs)
+        if read:
+            flags.append(Flag.IsReadBarrier)
+        if write:
+            flags.append(Flag.IsWriteBarrier)
+        if not read and not write:
+            flags += [Flag.IsNonSpeculative, Flag.IsSerializeAfter, Flag.IsSquashAfter]
+    return flags
+
+
 def analyze(sem: List[object], inst_size: int) -> Properties:
     """inst_size: instruction size in bytes"""
     properties = Properties()
@@ -213,15 +232,14 @@ def analyze(sem: List[object], inst_size: int) -> Properties:
         elif isinstance(node, (ReadReg, WriteReg)):
             properties.int_regs = True
         elif isinstance(node, EnvCall):
-            interface = node.interface
-            if isinstance(interface, MemInterface):
-                properties.load |= isinstance(interface, Load)
-                properties.store |= isinstance(interface, Store)
-            else:
-                properties.effect_flags += [
-                    flag
-                    for flag in getattr(interface, "flags", [])
-                    if flag not in properties.effect_flags
-                ]
+            attrs = node.interface.func.attributes
+            if not InterfaceAttr.BARRIER.is_in(attrs):
+                properties.load |= InterfaceAttr.MEM_READ.is_in(attrs)
+                properties.store |= InterfaceAttr.MEM_WRITE.is_in(attrs)
+            properties.effect_flags += [
+                flag
+                for flag in _effect_flags(attrs)
+                if flag not in properties.effect_flags
+            ]
     properties.control = _analyze_control(_Graph(sem), inst_size)
     return properties
