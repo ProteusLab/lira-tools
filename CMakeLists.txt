@@ -63,6 +63,9 @@ file(GLOB_RECURSE GENERATOR_DEPS CONFIGURE_DEPENDS
   "${CMAKE_SOURCE_DIR}/encoder/*.jinja"
   "${CMAKE_SOURCE_DIR}/sim/interpreter/*.py"
   "${CMAKE_SOURCE_DIR}/sim/interpreter/*.jinja"
+  "${CMAKE_SOURCE_DIR}/sim/gem5/*.py"
+  "${CMAKE_SOURCE_DIR}/sim/gem5/*.jinja"
+  "${CMAKE_SOURCE_DIR}/sim/gem5/*.isa"
 )
 
 include(cmake/lira_tool.cmake)

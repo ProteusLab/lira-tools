@@ -37,6 +37,9 @@ jobs:
       - name: Run tests with coverage
         run: pytest --cov=cpp --cov-fail-under=90 --cov-report=term-missing cpp/tests
 
+      - name: Run gem5 backend tests
+        run: pytest sim/gem5/tests
+
   convert:
     name: Protea IR -> LIRA IR conversion
     runs-on: ubuntu-latest
@@ -93,3 +96,26 @@ jobs:
       - name: Build ${{ matrix.component }}
         run: cmake --build build --target ${{ matrix.component }}
 
+  generate-gem5:
+    name: gem5 ISA description generation
+
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+
+      - name: Install Python dependencies
+        run: pip install ruamel.yaml jinja2
+
+      - name: Configure
+        run: cmake -B build -DARCH_TARGET=RISC_V -DARCH_SOURCE=Protea
+
+      - name: Generate the gem5 sources
+        run: cmake --build build --target gen-gem5
