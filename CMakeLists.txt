@@ -9,8 +9,8 @@ include(cmake/CPM.cmake)
 
 CPMAddPackage(
   NAME LIRA
-  GITHUB_REPOSITORY ProteusLab/LIRA
-  GIT_TAG v0.1.3
+  GITHUB_REPOSITORY ProteusLab/lira-api
+  GIT_TAG 36db3a2f9619a8a9a3bd56f8ba61314399ee46be
 )
 
 
@@ -43,7 +43,9 @@ elseif(ARCH_SOURCE STREQUAL "Protea")
   include(cmake/fetch_protea.cmake)
   add_subdirectory(utils/protea2lira)
 elseif(ARCH_SOURCE STREQUAL "ASL")
-  message(FATAL_ERROR "ARCH_SOURCE=ASL is not implemented yet")
+  include(cmake/fetch_asl.cmake)
+  add_subdirectory(utils/asl2lira)
+  set(ASL_DOWNSTREAM cpp decoder)
 else()
   message(FATAL_ERROR
     "unknown ARCH_SOURCE '${ARCH_SOURCE}' (expected Protea or ASL)")
@@ -67,7 +69,12 @@ file(GLOB_RECURSE GENERATOR_DEPS CONFIGURE_DEPENDS
 
 include(cmake/lira_tool.cmake)
 
-add_subdirectory(cpp)
-add_subdirectory(decoder)
-add_subdirectory(encoder)
-add_subdirectory(sim)
+if(ARCH_SOURCE STREQUAL "ASL")
+  set(_downstream_dirs ${ASL_DOWNSTREAM})
+else()
+  set(_downstream_dirs cpp decoder encoder sim)
+endif()
+
+foreach(_dir IN LISTS _downstream_dirs)
+  add_subdirectory(${_dir})
+endforeach()
