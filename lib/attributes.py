@@ -5,20 +5,24 @@ from enum import Enum
 from lira.arch import Attribute
 
 
-class RegAttr(str, Enum):
+class AttrEnum(str, Enum):
+    @property
+    def attribute(self) -> Attribute:
+        return Attribute(type(self).__name__, self.value)
+
+    def is_in(self, attrs: list[Attribute]) -> bool:
+        return self.attribute in attrs
+
+
+class RegAttr(AttrEnum):
     PC = "program_counter"
     ZERO = "zero"
     LINK = "link"
 
 
-PC_ATTR = Attribute(RegAttr.__name__, RegAttr.PC.value)
-ZERO_ATTR = Attribute(RegAttr.__name__, RegAttr.ZERO.value)
-LINK_ATTR = Attribute(RegAttr.__name__, RegAttr.LINK.value)
-
-
-def is_reg_attr(attr: Attribute, member: RegAttr) -> bool:
-    return attr.name == RegAttr.__name__ and attr.value == member
-
-
-def has_reg_attr(attrs: list[Attribute], member: RegAttr) -> bool:
-    return any(is_reg_attr(attr, member) for attr in attrs)
+class InterfaceAttr(AttrEnum):
+    TRAP = "trap"
+    SYS = "sys"
+    MEM_READ = "mem_read"
+    MEM_WRITE = "mem_write"
+    BARRIER = "barrier"

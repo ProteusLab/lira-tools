@@ -43,9 +43,9 @@ def _normalize(node):
 
 
 _PROTEA_REG_ATTRS = {
-    Symbol("pc"): attr.PC_ATTR,
-    Symbol("zero"): attr.ZERO_ATTR,
-    Symbol("link"): attr.LINK_ATTR,
+    Symbol("pc"): attr.RegAttr.PC.attribute,
+    Symbol("zero"): attr.RegAttr.ZERO.attribute,
+    Symbol("link"): attr.RegAttr.LINK.attribute,
 }
 
 

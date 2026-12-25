@@ -6,7 +6,7 @@ from typing import ClassVar, Dict, Iterator, List, Optional
 
 from lira.arch import Arch, EnvironmentFunction
 
-from lib.attributes import RegAttr, has_reg_attr
+from lib.attributes import RegAttr
 from lib.operand import Variable
 from lib.serves import serves
 
@@ -55,7 +55,7 @@ class InterfacesRegistry:
         for func in arch.environment_functions:
             interface_cls = cls.registry.get(func.name)
             if interface_cls is not None:
-                if has_reg_attr(func.attributes, RegAttr.PC):
+                if RegAttr.PC.is_in(func.attributes):
                     reg._map[func.name] = interface_cls(func, pc=arch.pc)
                 else:
                     reg._map[func.name] = interface_cls(func)
