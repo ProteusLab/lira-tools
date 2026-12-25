@@ -48,6 +48,14 @@ _PROTEA_REG_ATTRS = {
     Symbol("link"): attr.RegAttr.LINK.attribute,
 }
 
+_PROTEA_INTERFACE_ATTRS = {
+    Symbol("is_trap"): attr.InterfaceAttr.TRAP.attribute,
+    Symbol("is_sys"): attr.InterfaceAttr.SYS.attribute,
+    Symbol("is_mem_read"): attr.InterfaceAttr.MEM_READ.attribute,
+    Symbol("is_mem_write"): attr.InterfaceAttr.MEM_WRITE.attribute,
+    Symbol("is_barrier"): attr.InterfaceAttr.BARRIER.attribute,
+}
+
 
 def resolve(node, scope):
     if isinstance(node, int):
@@ -527,7 +535,8 @@ def convert(ir_data):
         arch.EnvironmentFunction(
             name=str(entry["name"]),
             attributes=[
-                arch.Attribute(str(a), "") for a in (entry.get("attrs") or list())
+                _PROTEA_INTERFACE_ATTRS.get(a, arch.Attribute(str(a), ""))
+                for a in (entry.get("attrs") or list())
             ],
             inputs=list(width_of(t) for t in entry["argument_types"]),
             outputs=list(width_of(t) for t in entry["return_types"]),
