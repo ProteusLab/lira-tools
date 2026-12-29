@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "lira-simgen-lib"
 version = "0.1.0"
 description = "LIRA-driven simulator generator framework (common components)"
-requires-python = ">=3.11"
+requires-python = ">=3.10"
 dependencies = [
     "lira-ir",
     "jinja2",
