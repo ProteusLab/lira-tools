@@ -1,10 +1,10 @@
 # lib/target/__init__.py
 
 import importlib
-from enum import StrEnum
+from enum import Enum
 
 
-class ArchTarget(StrEnum):
+class ArchTarget(str, Enum):
     RISC_V = "RISC_V"
 
 
