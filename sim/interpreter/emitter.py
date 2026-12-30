@@ -9,11 +9,12 @@ import cpp.nodes
 
 from cpp.context import BaseContext, context, emit
 from cpp.emitter import BaseEmitter
-from cpp.func import Func
+from cpp.func import Func, snippet_funcs
 from cpp.isa import IsaEmitter
 from cpp.nodes import decl
 from cpp.types import OperandType
 from lib.nodes import EnvCall, ReadReg, WriteReg
+from lib.snippets import called_snippets
 from lira.arch import Register
 from lira.ir_std import StmtKind
 
@@ -58,8 +59,9 @@ class InterpContext(BaseContext):
 
     @emit(StmtKind.ENV, "getPC")
     def read_pc(self, node: EnvCall) -> str:
-        return f"""{decl(node.out)}
-{node.out} = m_hart->{self.pc.read()};"""
+        out = node.outs[0]
+        return f"""{decl(out)}
+{out} = m_hart->{self.pc.read()};"""
 
     @emit(StmtKind.ENV, "setPC")
     def write_pc(self, node: EnvCall) -> str:
@@ -67,15 +69,16 @@ class InterpContext(BaseContext):
 
     @emit(StmtKind.ENV)
     def env(self, node: EnvCall) -> str:
-        call = node.interface(node.inputs, node.out)
+        out = node.outs[0] if node.outs else None
+        call = node.interface(node.inputs, out)
         if isinstance(node.interface, MemInterface):
             access = "m_mem->"
         else:
             access = "m_hart->"
 
-        if node.out is not None:
-            return f"""{decl(node.out)}
-{node.out} = {access}{call};"""
+        if out is not None:
+            return f"""{decl(out)}
+{out} = {access}{call};"""
 
         return f"{access}{call};"
 
@@ -112,6 +115,16 @@ class InterpEmitter(BaseEmitter):
                 reg_files=self._driver.reg_files,
             )
 
+        helpers = snippet_funcs(
+            self._driver.index,
+            called_snippets(self._driver.index, execs),
+            ctx=ctx,
+            interfaces=self._driver.interfaces,
+            reg_files=self._driver.reg_files,
+        )
+
+        funcs = {**helpers, **execs}
+
         definitions = [model.definition for model in self._driver.reg_files.values()]
         definitions.append(ctx.pc.definition)
         rf_code = "\n".join(definitions)
@@ -127,12 +140,12 @@ class InterpEmitter(BaseEmitter):
             Path("execute.hh"): self._templates.render(
                 name=Path("execute.hh.jinja"),
                 insts=self._driver.insts,
-                funcs=execs,
+                funcs=funcs,
             ),
             Path("execute.cc"): self._templates.render(
                 name=Path("execute.cc.jinja"),
                 insts=self._driver.insts,
-                funcs=execs,
+                funcs=funcs,
             ),
             Path("hart.hh"): self._templates.render(
                 name=Path("hart.hh.jinja"), rf_code=rf_code, decls=decls
