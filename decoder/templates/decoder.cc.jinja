@@ -3,15 +3,31 @@
 #include "decoder.hh"
 #include "base_ops.hh"
 
+#include <tuple>
+
 namespace prot::decoder {
 using namespace prot::isa;
 
 {{ ctx.declaration }}
 namespace {
-{% for func in funcs.values() %}
+
+{%- set all_funcs = funcs.values() | list %}
+{%- for func in all_funcs %}
+{{ func.declaration }}
+{%- endfor %}
+{%- for func in all_funcs %}
 {{ func.definition }}
-{% endfor %}
+{%- endfor %}
 } // namespace
+
+{%- macro unpack(func, base) %}
+{%- set n = func.outputs|length %}
+{%- if n > 1 %}
+    std::tie({% for i in range(n) %}insn.operand{{ base + i }}{% if not loop.last %}, {% endif %}{% endfor %}) = {{ func(mach) }};
+{%- else %}
+    insn.operand{{ base }} = {{ func(mach) }};
+{%- endif %}
+{%- endmacro %}
 
 std::optional<Instruction> decode(const Word machInst) {
   Instruction insn{};
@@ -21,8 +37,10 @@ std::optional<Instruction> decode(const Word machInst) {
 {% endif %}
 {% set encoding = inst.base.encoding %}
   if ({{ constraints[inst.constraint_decode](ctx.initializer(encoding), mach) }}) {
+{%- set first = namespace(value=0) %}
 {%- for name in inst.decode_snippet %}
-    {{ isa.operand(loop.index0) }} = {{ decodes[name](mach) }};
+{{ unpack(decodes[name], first.value) }}
+{%- set first.value = first.value + decodes[name].outputs|length %}
 {%- endfor %}
     insn.m_opc = Opcode::k{{ inst.name }};
     return insn;

@@ -5,17 +5,19 @@
 import argparse
 from pathlib import Path
 
+from lira.ir_std import StmtKind
+
 import cpp.base_ops
 from cpp.context import BaseContext, context, emit
-from cpp.func import snippet_funcs
+from cpp.func import snippet_func, snippet_funcs
 from cpp.isa import IsaEmitter
 from lib.driver import Driver
 from lib.operand import Variable
+from lib.snippets import called_snippets
 from lib.target import import_target_modules
 from lib.templates import Templates
 
 MACH = Variable(name="machInst", width=32)
-from lira.ir_std import StmtKind
 
 
 @context(name="DecCtx")
@@ -60,15 +62,29 @@ def main() -> None:
     templates = Templates(Path(__file__).parent / "templates")
     ctx = DecoderContext()
 
-    decodes = snippet_funcs(
+    decodes = {
+        name: snippet_func(
+            driver.index, name, interfaces=driver.interfaces, reg_files=driver.reg_files
+        )
+        for name in sorted({n for inst in driver.insts for n in inst.decode_snippet})
+    }
+
+    helpers = snippet_funcs(
         driver.index,
-        (name for inst in driver.insts for name in inst.decode_snippet),
-    )
-    constraints = snippet_funcs(
-        driver.index, (inst.constraint_decode for inst in driver.insts), ctx=ctx
+        called_snippets(driver.index, decodes),
+        interfaces=driver.interfaces,
+        reg_files=driver.reg_files,
     )
 
-    funcs = {**decodes, **constraints}
+    constraints = snippet_funcs(
+        driver.index,
+        (inst.constraint_decode for inst in driver.insts),
+        ctx=ctx,
+        interfaces=driver.interfaces,
+        reg_files=driver.reg_files,
+    )
+
+    funcs = {**helpers, **decodes, **constraints}
 
     isa_emitter = IsaEmitter(driver)
 
