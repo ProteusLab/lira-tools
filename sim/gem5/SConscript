@@ -1,0 +1,77 @@
+# -*- mode:python -*-
+# sim/gem5/SConscript
+#
+# Generates the ISA description and adds its C++ sources to the gem5 build.
+# Exports to pass: arch_dir (build directory of src/arch/<arch>), arch_target.
+# Returns the generated files.
+
+import sys
+from pathlib import Path
+
+Import("*")
+
+# gem5 also runs every SConscript it finds in ext/, without the exports.
+if "arch_dir" not in globals():
+    Return()
+
+lira_tools = Path(Dir(".").abspath).parents[1]
+build_root = Path(Dir("#").abspath, "build")
+lira_build = build_root / "lira-tools"
+out_dir = arch_dir.Dir("lira")
+tags = [f"{arch_dir.name} isa"]
+
+# Set up a build-local venv with the generator dependencies.
+venv_dir = build_root / "lira-tools-venv"
+venv_python = venv_dir / "bin" / "python"
+venv_stamp = File(str(venv_dir / ".installed"))
+env.Command(
+    venv_stamp,
+    [],
+    f"{sys.executable} -m venv {venv_dir} && "
+    f"{venv_python} -m pip install -q ruamel.yaml jinja2 && "
+    f"touch {venv_stamp.abspath}",
+)
+
+generator_sources = [lira_tools / "CMakeLists.txt"] + [
+    path
+    for directory in ("cmake", "cpp", "decoder", "lib", "sim/gem5", "utils/protea2lira")
+    for path in sorted((lira_tools / directory).rglob("*"))
+    if path.suffix in (".py", ".jinja", ".isa", ".txt", ".cmake")
+    and "tests" not in path.relative_to(lira_tools).parts
+]
+
+# The *.isa files go to the source tree, the C++ sources to the build tree.
+isa_files = ("main.isa", "formats.isa", "decoder.isa")
+cpp_files = (
+    "decoder/decoder.hh",
+    "decoder/decoder.cc",
+    "decoder/isa.hh",
+    "cpp/base_ops.hh",
+    "cpp/base_ops.cc",
+)
+gen_files = [out_dir.File(name).srcnode() for name in isa_files] + [
+    out_dir.File(name) for name in cpp_files
+]
+env.Command(
+    gen_files,
+    [File(str(path)) for path in generator_sources] + [venv_stamp],
+    [
+        f"cmake -S {lira_tools} -B {lira_build} -DARCH_TARGET={arch_target} "
+        f"-DARCH_SOURCE=Protea -DPython3_EXECUTABLE={venv_python} "
+        f'-DGEM5_PATH={Dir("#").abspath} '
+        f'-DDECODER_OUT_DIR={out_dir.Dir("decoder").abspath} '
+        f'-DCPP_OUT_DIR={out_dir.Dir("cpp").abspath}',
+        f"cmake --build {lira_build} --target gen-gem5",
+    ],
+)
+
+# main.isa includes decoder/*.hh and cpp/*.hh
+env.Append(CPPPATH=out_dir)
+Source(
+    out_dir.File("decoder/decoder.cc"),
+    tags=tags,
+    append={"CPPPATH": [out_dir.Dir("cpp")]},
+)
+Source(out_dir.File("cpp/base_ops.cc"), tags=tags)
+
+Return("gen_files")
