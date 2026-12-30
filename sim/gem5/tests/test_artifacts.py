@@ -39,9 +39,9 @@ def test_main(emitter):
         ("decoder.isa", ""),
     ]
     assert main.count("{{") == main.count("}}") == 4
-    assert '#include "arch/riscv/lira/isa.hh"' in main
-    assert '#include "arch/riscv/lira/decoder.hh"' in main
-    assert '#include "arch/riscv/lira/base_ops.hh"' in main
+    assert '#include "decoder/isa.hh"' in main
+    assert '#include "decoder/decoder.hh"' in main
+    assert '#include "cpp/base_ops.hh"' in main
     assert "prot::decoder::decode(machInst).value_or(LiraInstruction{});" in main
     assert "using LiraStaticInst = RiscvStaticInst;" in main
 

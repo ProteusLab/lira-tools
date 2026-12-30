@@ -52,8 +52,10 @@ The repository root and the `lira` Python package must be in `PYTHONPATH`.
 the gem5 files of the architecture it needs. Only the `*.isa` files are placed in
 the gem5 source tree. The C++ sources (`decoder.hh/cc`, `isa.hh`,
 `base_ops.hh/cc`) are generated in its build tree, where scons compiles them:
-`DECODER_OUT_DIR` and `CPP_OUT_DIR` are set to `arch/riscv/lira/` of the gem5
-build directory.
+`DECODER_OUT_DIR` and `CPP_OUT_DIR` are set to `decoder` and `cpp` of
+`arch/riscv/lira/` in the gem5 build directory. `main.isa` includes them as
+`decoder/isa.hh`, `decoder/decoder.hh` and `cpp/base_ops.hh`, so the directory
+that contains `decoder` and `cpp` must be in the include path.
 
 gem5 builds an ISA description from a file that exists before the build, so the
 build uses a one-line `src/arch/riscv/isa/lira.isa` with

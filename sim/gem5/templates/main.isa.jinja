@@ -7,11 +7,11 @@
 ##include "../isa/includes.isa"
 
 output header {{ open }}
-#include "arch/{{ arch }}/lira/isa.hh"
+#include "decoder/isa.hh"
 {{ close }};
 
 output decoder {{ open }}
-#include "arch/{{ arch }}/lira/decoder.hh"
+#include "decoder/decoder.hh"
 
 #undef {{ decoder_call }}
 #define {{ decoder_call }} \
@@ -21,7 +21,7 @@ output decoder {{ open }}
 
 // Base operations used by the instruction semantics
 output exec {{ open }}
-#include "arch/{{ arch }}/lira/base_ops.hh"
+#include "cpp/base_ops.hh"
 {{ close }};
 
 namespace {{ Arch }}ISA;
