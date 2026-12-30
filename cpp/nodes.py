@@ -1,6 +1,7 @@
 # cpp/nodes.py
 
 from lib.nodes import (
+    CondEnv,
     Const,
     DynConst,
     EnvCall,
@@ -9,6 +10,9 @@ from lib.nodes import (
     Op,
     ReadReg,
     Output,
+    SnippetCall,
+    SysRegRead,
+    SysRegWrite,
     WriteReg,
 )
 from lib.operand import Variable
@@ -66,9 +70,53 @@ def _write_reg(node: WriteReg) -> str:
 
 @NodeImpl.serves(EnvCall)
 def _env_call(node: EnvCall) -> str:
-    return node.interface(node.inputs, node.out)
+    lines = [decl(o) for o in node.outs]
+
+    call = node.interface(node.inputs, node.outs[0] if len(node.outs) == 1 else None)
+    if call.strip():
+        lines.append(call)
+    return "\n".join(lines)
+
+
+@NodeImpl.serves(CondEnv)
+def _cond_env(node: CondEnv) -> str:
+    call = node.interface(node.inputs, node.outs[0] if node.outs else None)
+    if not node.outs:
+        return f"if ({node.cond}) {{\n{call}\n}}"
+
+    if len(node.outs) > 1 or node.on_false:
+        raise NotImplementedError(
+            "cond.env with multiple outputs or fallback values is not "
+            "supported by the C++ backend yet"
+        )
+    return f"{decl(node.outs[0])}\nif ({node.cond}) {{\n{call}\n}} else {{\n{node.outs[0]} = {node.on_false[0]};\n}}"
+
+
+@NodeImpl.serves(SnippetCall)
+def _snippet_call(node: SnippetCall) -> str:
+    args = ", ".join(str(a) for a in node.args)
+    name = node.snippet.name
+
+    if not node.outs:
+        return f"{name}({args});"
+
+    if len(node.outs) == 1:
+        return f"{decl(node.outs[0])}\n{node.outs[0]} = {name}({args});"
+
+    outs = ", ".join(str(o) for o in node.outs)
+    return f"auto [{outs}] = {name}({args});"
 
 
 @NodeImpl.serves(Output)
 def _output(node: Output) -> str:
     return f"return {node.value};"
+
+
+@NodeImpl.serves(SysRegRead)
+def _sys_reg_read(node: SysRegRead) -> str:
+    return f"{decl(node.var)}\n{node.reg.read()}"
+
+
+@NodeImpl.serves(SysRegWrite)
+def _sys_reg_write(node: SysRegWrite) -> str:
+    return node.reg.write(node.value)

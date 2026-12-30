@@ -6,11 +6,11 @@ from typing import Dict, Iterable, List, Optional
 from lira.arch import Snippet
 from lira.arch_utils import ArchIndex
 from lira.ir import Statement
-from lira.ir_std import StmtInput
+from lira.ir_std import StmtInput, StmtOutput
 
 from lib.builders import CodeBuilder
 from lib.interface import InterfacesRegistry
-from lib.nodes import render_nodes
+from lib.nodes import Output, render_nodes
 from lib.operand import Variable
 from lib.regfile import RegFileRegistry
 
@@ -23,7 +23,7 @@ from cpp.types import OperandType
 @dataclass
 class Func:
     name: str
-    ret: str
+    outputs: List[Variable]
     params: List[Variable]
     body: str
     ctx: Optional[BaseContext] = None
@@ -41,15 +41,20 @@ class Func:
 
         return cls(
             name=name,
-            ret=OperandType.gen(op.outputs[0]),
+            outputs=[Variable(f"_out{i}", w) for i, w in enumerate(op.outputs)],
             params=cls._arg_params(op.inputs),
             body=body_fn(op),
         )
 
     @classmethod
     def from_env(cls, env) -> "Func":
-        ret = OperandType.gen(env.outputs[0]) if env.outputs else OperandType.VOID
-        return cls(name=env.name, ret=ret, params=cls._arg_params(env.inputs), body="")
+        outputs = [Variable(f"_out{i}", w) for i, w in enumerate(env.outputs)]
+        return cls(
+            name=env.name,
+            outputs=outputs,
+            params=cls._arg_params(env.inputs),
+            body="",
+        )
 
     @classmethod
     def _inputs(cls, snippet: Snippet) -> List[Statement]:
@@ -71,21 +76,27 @@ class Func:
         ctx: Optional[BaseContext] = None,
         interfaces: Optional[InterfacesRegistry] = None,
         reg_files: Optional[RegFileRegistry] = None,
+        name: Optional[str] = None,
     ) -> "Func":
         builder = CodeBuilder(
             index, inputs=params, interfaces=interfaces, reg_files=reg_files
         )
-        nodes = builder.build(snippet.seq)
+        fname = name or snippet.name
+        nodes, output_vals = builder.build(snippet.seq)
+        body = render_nodes(
+            [node for node in nodes if not isinstance(node, Output)], ctx=ctx
+        )
 
-        body = render_nodes(nodes, ctx=ctx)
-        if builder.ret is None:
-            ret = OperandType.VOID
-        else:
-            ret = OperandType.gen(builder.ret.width)
+        if output_vals:
+            names = ", ".join(v.name for v in output_vals)
+            ret_stmt = (
+                f"return {names};" if len(output_vals) == 1 else f"return {{{names}}};"
+            )
+            body = "\n".join(p for p in (body, ret_stmt) if p)
 
         return cls(
-            name=snippet.name,
-            ret=ret,
+            name=fname,
+            outputs=output_vals,
             params=params,
             body=body,
             ctx=ctx,
@@ -100,13 +111,30 @@ class Func:
         ctx: Optional[BaseContext] = None,
         interfaces: Optional[InterfacesRegistry] = None,
         reg_files: Optional[RegFileRegistry] = None,
+        name: Optional[str] = None,
     ) -> "Func":
         if params is None:
             params = cls._params(snippet)
-        return cls._build_snippet(snippet, index, params, ctx, interfaces, reg_files)
+        return cls._build_snippet(
+            snippet,
+            index,
+            params,
+            ctx,
+            interfaces,
+            reg_files,
+            name=name,
+        )
 
     def __call__(self, *args: object) -> str:
         return f"{self.name}({', '.join(str(arg) for arg in args)})"
+
+    @property
+    def ret_ty(self) -> str:
+        if not self.outputs:
+            return OperandType.VOID
+        if len(self.outputs) == 1:
+            return OperandType.gen(self.outputs[0].width)
+        return OperandType.tuple_type([v.width for v in self.outputs])
 
     @property
     def param_list(self) -> str:
@@ -120,12 +148,12 @@ class Func:
 
     @property
     def declaration(self) -> str:
-        return f"{self.ret} {self.name}({self.signature});"
+        return f"{self.ret_ty} {self.name}({self.signature});"
 
     @property
     def definition(self) -> str:
         return f"""
-{self.ret} {self.name}({self.signature})
+{self.ret_ty} {self.name}({self.signature})
 {{
 {self.body}
 }}
@@ -133,12 +161,33 @@ class Func:
 
 
 def snippet_func(
-    index: ArchIndex, name: str, ctx: Optional[BaseContext] = None
+    index: ArchIndex,
+    snippet_name: str,
+    ctx: Optional[BaseContext] = None,
+    interfaces: Optional[InterfacesRegistry] = None,
+    reg_files: Optional[RegFileRegistry] = None,
+    name: Optional[str] = None,
 ) -> Func:
-    return Func.from_snippet(snippet=index.snippet[name], index=index, ctx=ctx)
+    return Func.from_snippet(
+        snippet=index.snippet[snippet_name],
+        index=index,
+        ctx=ctx,
+        interfaces=interfaces,
+        reg_files=reg_files,
+        name=name,
+    )
 
 
 def snippet_funcs(
-    index: ArchIndex, names: Iterable[str], ctx: Optional[BaseContext] = None
+    index: ArchIndex,
+    names: Iterable[str],
+    ctx: Optional[BaseContext] = None,
+    interfaces: Optional[InterfacesRegistry] = None,
+    reg_files: Optional[RegFileRegistry] = None,
 ) -> Dict[str, Func]:
-    return {name: snippet_func(index, name, ctx) for name in dict.fromkeys(names)}
+    return {
+        name: snippet_func(
+            index, name, ctx=ctx, interfaces=interfaces, reg_files=reg_files
+        )
+        for name in sorted(dict.fromkeys(names))
+    }

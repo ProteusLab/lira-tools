@@ -1,6 +1,7 @@
 # cpp/types.py
 
 import logging
+from typing import List
 
 
 class OperandType:
@@ -47,3 +48,7 @@ class OperandType:
     @classmethod
     def bits(cls, width: int) -> int:
         return next(s for s in cls._STANDARD_WIDTHS if s >= width)
+
+    @classmethod
+    def tuple_type(cls, widths: List[int]) -> str:
+        return f"std::tuple<{', '.join(cls.gen(w) for w in widths)}>"

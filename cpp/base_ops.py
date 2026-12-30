@@ -28,6 +28,7 @@ from lira.ir_ops import (
     RemS,
     RemU,
     Reverse,
+    Ror,
     Select,
     Sge,
     Sgt,
@@ -50,7 +51,10 @@ from cpp.types import OperandType
 def render_base_ops(operations) -> tuple:
     from cpp.func import Func
 
-    funcs = [Func.from_op(op) for op in operations]
+    # TODO: the C++ backend has no integer types wider than 128 bits
+    funcs = [
+        Func.from_op(op) for op in operations if max(op.outputs + op.inputs) <= 128
+    ]
     decls = "\n".join(f.declaration for f in funcs)
     defs = "\n".join(f.definition for f in funcs)
     hh = _render("base_ops.hh.jinja", decls=decls)
@@ -223,6 +227,11 @@ Xor._cpp_body = lambda self: "return arg0 ^ arg1;\n"
 
 Lsl._cpp_body = lambda self: "return arg0 << arg1;\n"
 Lsr._cpp_body = lambda self: "return arg0 >> arg1;\n"
+Ror._cpp_body = lambda self: f"""\
+arg1 %= {self.inputs[0]};
+if (arg1 == 0) return arg0;
+return (arg0 >> arg1) | (arg0 << ({self.inputs[0]} - arg1));
+"""
 Asr._cpp_body = (
     lambda self: f"return ({_in_type(self)})(({_signed(self)})arg0 >> arg1);\n"
 )
