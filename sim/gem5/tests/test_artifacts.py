@@ -12,7 +12,11 @@ def isa(emitter):
 
 
 def instruction(isa: str, name: str) -> str:
-    return re.search(rf"^    \d+: {name}\(.*?^      \}}\}}\);", isa, re.M | re.S)[0]
+    return re.search(
+        rf"^    'prot::isa::Opcode::k{name}': {name}\(.*?^      \}}\}}\);",
+        isa,
+        re.M | re.S,
+    )[0]
 
 
 def test_artifact_names(emitter):
@@ -34,11 +38,12 @@ def test_main(emitter):
         ("formats.isa", ""),
         ("decoder.isa", ""),
     ]
+    assert main.count("{{") == main.count("}}") == 4
+    assert '#include "arch/riscv/lira/isa.hh"' in main
     assert '#include "arch/riscv/lira/decoder.hh"' in main
     assert '#include "arch/riscv/lira/base_ops.hh"' in main
-    assert "#define LiraDecoderCall [&] {" in main
+    assert "prot::decoder::decode(machInst).value_or(LiraInstruction{});" in main
     assert "using LiraStaticInst = RiscvStaticInst;" in main
-    assert "{%" not in main
 
 
 def test_format(emitter, isa):
@@ -53,11 +58,11 @@ def test_format(emitter, isa):
     assert "  format LiraInst {" in isa
 
 
-def test_numbers_follow_the_opcode_order(emitter, isa):
-    # prot::isa::Opcode enumerates driver.insts in the same order
+def test_cases(emitter, isa):
+    # The decode block switches over prot::isa::Opcode
     names = [inst.name for inst in emitter._driver.insts]
-    assert re.findall(r"^    (\d+): (\w+)\(", isa, re.M) == [
-        (str(i), name) for i, name in enumerate(names)
+    assert re.findall(r"^    'prot::isa::Opcode::k(\w+)': (\w+)\(", isa, re.M) == [
+        (name, name) for name in names
     ]
 
 
@@ -71,11 +76,14 @@ def test_constructor(isa):
     assert "op_class = {{ IntAluOp }}" in code
     assert "RegId srcRegIdxArr[2];" in code
     assert "RegId destRegIdxArr[1];" in code
-    assert "const auto insn = *prot::decoder::decode(machInst);" in code
+    # The instruction is decoded once, by LiraDecoderCall
+    assert "prot::decoder::decode" not in code
     assert "rs1 = insn.operand0;" in code
     # x0 creates no dependencies
     assert "setSrcRegIdx(0, (rs1 == 0) ? RegId() : intRegClass[rs1]);" in code
     assert "setDestRegIdx(0, (rd == 0) ? RegId() : intRegClass[rd]);" in code
+    # O3 checks the number of free physical registers by this counter
+    assert code.count("_numTypedDestRegs[intRegClass.type()]++;") == 1
     assert "flags[IsInteger] = true;" in code
 
 

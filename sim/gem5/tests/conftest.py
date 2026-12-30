@@ -17,13 +17,12 @@ from lira.ir_builder import ArchBuilder, SnippetBuilder
 
 from lib.attributes import InterfaceAttr, RegAttr
 from lib.driver import Driver
-from lib.target import import_target_modules
+from lib.target import ArchTarget, import_target_modules
 
-import_target_modules("RISC_V", "lib", "sim.gem5")
+import_target_modules(ArchTarget.RISC_V.value, "lib", "sim.gem5")
 
 from sim.gem5.emitter import Gem5Emitter
 from sim.gem5.instruction import Gem5Instruction
-from sim.gem5.target.RISC_V import ISA
 
 # x0 is the zero register, x1 and x5 are the link registers
 REG_ATTRS = {
@@ -206,7 +205,7 @@ def make_emitter(tmp_path):
 
         path = tmp_path / "arch.yaml"
         write_arch(arch.build(), path)
-        return Gem5Emitter(Driver(path, Gem5Instruction), ISA)
+        return Gem5Emitter(Driver(path, Gem5Instruction), ArchTarget.RISC_V)
 
     return make
 

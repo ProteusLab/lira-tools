@@ -31,7 +31,7 @@ Available project configuration options:
 | `DECODER_OUT_DIR`  | `${CMAKE_BINARY_DIR}/decoder` | Directory for the generated decoder sources |
 | `ENCODER_OUT_DIR`  | `${CMAKE_BINARY_DIR}/encoder` | Directory for the generated encoder sources |
 | `INTERP_OUT_DIR`   | `${CMAKE_BINARY_DIR}/sim/interpreter` | Directory for the generated interpreter sources and the interpreter binary |
-| `GEM5_OUT_DIR`     | `${CMAKE_BINARY_DIR}/sim/gem5` | Directory for the generated gem5 ISA description |
+| `GEM5_PATH`        | —                              | Path to gem5, required by `gen-gem5`             |
 | `CMAKE_BUILD_TYPE` | via preset (`Release`) | Build type (`Release` / `Debug` / `RelWithDebInfo`) |
 
 CMake build presets are defined in [CMakePresets.json](CMakePresets.json) (e.g. `Default-Release`, `Default-Debug`).

@@ -15,11 +15,13 @@ from cpp.isa import IsaEmitter
 from cpp.nodes import decl
 from cpp.types import OperandType
 from lib.nodes import EnvCall, Input, ReadReg, WriteReg, render_nodes
+from lib.target import ArchTarget
 from lira.ir_std import StmtKind
 
 from sim.gem5.instruction import Gem5Instruction
-from sim.gem5.isa import Gem5ISADescCtx
 from sim.gem5.interface import MemInterface
+
+GEM5_ARCHS = {ArchTarget.RISC_V: "riscv"}
 
 
 def declare_out(node: EnvCall, code: str) -> str:
@@ -84,32 +86,32 @@ class BranchTargetContext(AtomicContext):
 class Gem5Emitter(BaseEmitter):
     FORMAT = "LiraInst"
     DECODER_CALL = "LiraDecoderCall"
-    # Static source of the instruction format
     FORMATS = Path(__file__).parent / "formats.isa"
 
     def __init__(
         self,
         driver,
-        isa: Gem5ISADescCtx,
+        arch_target: ArchTarget,
     ):
         super().__init__(driver, Path(__file__).parent / "templates")
-        self.isa: Gem5ISADescCtx = isa
+        self.arch: str = GEM5_ARCHS[arch_target]
         if not all(isinstance(inst, Gem5Instruction) for inst in driver.insts):
             raise TypeError("the driver must be created with Gem5Instruction")
         self.insts: List[Gem5Instruction] = driver.insts
 
     def artifacts(self) -> Dict[Path, str]:
-        names = dict(isa=self.isa, format=self.FORMAT, decoder_call=self.DECODER_CALL)
         return {
             Path("main.isa"): self._templates.render(
-                name=Path("main.isa.jinja"), **names
+                name=Path("main.isa.jinja"),
+                arch=self.arch,
+                decoder_call=self.DECODER_CALL,
             ),
             Path("formats.isa"): self.FORMATS.read_text(),
             Path("decoder.isa"): self._templates.render(
                 name=Path("decoder.isa.jinja"),
-                **names,
+                format=self.FORMAT,
+                decoder_call=self.DECODER_CALL,
                 insts=self.insts,
-                insn=IsaEmitter.M_INSN,
                 operand=IsaEmitter.operand,
                 ctype=OperandType.gen,
                 render=render_nodes,

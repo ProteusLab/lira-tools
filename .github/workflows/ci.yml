@@ -115,7 +115,9 @@ jobs:
         run: pip install ruamel.yaml jinja2
 
       - name: Configure
-        run: cmake -B build -DARCH_TARGET=RISC_V -DARCH_SOURCE=Protea
+        run: |
+          mkdir -p gem5/src/arch/riscv
+          cmake -B build -DARCH_TARGET=RISC_V -DARCH_SOURCE=Protea -DGEM5_PATH="$PWD/gem5"
 
       - name: Generate the gem5 sources
         run: cmake --build build --target gen-gem5

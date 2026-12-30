@@ -6,14 +6,14 @@ def template LiraDeclare {{
         %(memb_decls)s
 
     public:
-        %(class_name)s(ExtMachInst mach_inst);
+        %(class_name)s(ExtMachInst mach_inst, const LiraInstruction &insn);
         std::string generateDisassembly(Addr pc, const loader::SymbolTable* symtab) const override;
         %(meth_decls)s
     };
 }};
 
 def template LiraConstructor {{
-    %(class_name)s::%(class_name)s(ExtMachInst mach_inst) : %(base_class)s("%(mnemonic)s", mach_inst, %(op_class)s) {
+    %(class_name)s::%(class_name)s(ExtMachInst mach_inst, const LiraInstruction &insn) : %(base_class)s("%(mnemonic)s", mach_inst, %(op_class)s) {
         setRegIdxArrays(
             reinterpret_cast<RegIdArrayPtr>(
                 &std::remove_pointer_t<decltype(this)>::srcRegIdxArr),
@@ -34,7 +34,7 @@ def template LiraExecute {{
 }};
 
 def template LiraDecode {{
-    return new %(class_name)s(machInst);
+    return new %(class_name)s(machInst, insn);
 }};
 
 def format LiraInst(op_class, memb_decls, memb_defs, meth_decls, meth_defs, base_class = 'LiraStaticInst', *flags) {{
