@@ -57,6 +57,17 @@ class Register(Operand):
         return self.rf.write(self, value)
 
 
+class SysReg(Register):
+    def __init__(self, name: str, width: int):
+        super().__init__(name, width, None)
+
+    def read(self) -> str:
+        return f"// sys_reg.read {self.name}: not modeled"
+
+    def write(self, value: Variable) -> str:
+        return f"// sys_reg.write {self.name} {value}: not modeled"
+
+
 class RegFileRegistry:
     registry: ClassVar[Dict[str, type]] = {}
 

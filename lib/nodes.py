@@ -3,10 +3,10 @@
 
 from typing import Callable, Dict, List, Optional
 
-from lira.arch import Operation
+from lira.arch import Operation, Snippet
 
 from lib.operand import Operand, Variable
-from lib.regfile import Register
+from lib.regfile import Register, SysReg
 from lib.interface import Interface
 
 
@@ -85,15 +85,48 @@ class EnvCall:
         self,
         inputs: List[Variable],
         interface: Interface,
-        out: Optional[Variable] = None,
+        outs: Optional[List[Variable]] = None,
     ):
         self.inputs: List[Variable] = inputs
         self.interface: Interface = interface
-        self.out: Optional[Variable] = out
+        self.outs: List[Variable] = outs or []
+
+
+class CondEnv(EnvCall):
+    def __init__(
+        self,
+        cond: Variable,
+        inputs: List[Variable],
+        on_false: List[Variable],
+        interface: Interface,
+        outs: List[Variable],
+    ):
+        super().__init__(inputs, interface, outs)
+        self.cond: Variable = cond
+        self.on_false: List[Variable] = on_false
+
+
+class SnippetCall:
+    def __init__(self, snippet: Snippet, args: List[Variable], outs: List[Variable]):
+        self.snippet: Snippet = snippet
+        self.args: List[Variable] = args
+        self.outs: List[Variable] = outs
 
 
 class Output:
     def __init__(self, value: Variable):
+        self.value: Variable = value
+
+
+class SysRegRead:
+    def __init__(self, reg: SysReg, var: Variable):
+        self.reg: SysReg = reg
+        self.var: Variable = var
+
+
+class SysRegWrite:
+    def __init__(self, reg: SysReg, value: Variable):
+        self.reg: SysReg = reg
         self.value: Variable = value
 
 

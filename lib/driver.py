@@ -39,7 +39,7 @@ class Driver:
                     f"{insn.name}: semantic snippet '{insn.semantic}' "
                     "not found in the architecture"
                 ) from None
-            body = sem.build(snippet.seq)
+            body, _ = sem.build(snippet.seq)
             insts.append(Instruction(body, sem.inputs, insn))
         return insts
 
