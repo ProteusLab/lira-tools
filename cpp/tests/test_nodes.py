@@ -16,6 +16,7 @@ from lib.nodes import (
     Op,
     ReadReg,
     Output,
+    SnippetCall,
     WriteReg,
     render_nodes,
 )
@@ -35,7 +36,7 @@ class SimpleInterface:
     def __call__(self, inputs, out):
         if out is None:
             return f"mem.write({', '.join(str(i) for i in inputs)});"
-        return f"uint32_t {out}{{0}};\n{out} = mem.read({', '.join(str(i) for i in inputs)});"
+        return f"{out} = mem.read({', '.join(str(i) for i in inputs)});"
 
 
 def make_register(name, rf):
@@ -79,7 +80,7 @@ def test_write_reg():
 def test_read_mem():
     var = Variable("_t1", 32)
     addr = Variable("a", 32)
-    assert render_nodes([EnvCall([addr], SimpleInterface(), var)]) == """\
+    assert render_nodes([EnvCall([addr], SimpleInterface(), [var])]) == """\
 uint32_t _t1{0};
 _t1 = mem.read(a);"""
 
@@ -92,6 +93,12 @@ def test_env_exec():
 
 def test_return():
     assert render_nodes([Output(Variable("_t1", 32))]) == "return _t1;"
+
+
+def test_snippet_call_multi():
+    outs = [Variable("_t1", 32), Variable("_t2", 32)]
+    snip = Snippet(name="pair", attributes=[], seq=StatementSeq([]))
+    assert render_nodes([SnippetCall(snip, [], outs)]) == "auto [_t1, _t2] = pair();"
 
 
 def test_unrendered_node():

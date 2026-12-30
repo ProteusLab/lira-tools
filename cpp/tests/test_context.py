@@ -98,7 +98,7 @@ def test_custom_statement_callback(index):
 
     func = Func.from_snippet(snippet=snippet, index=index, ctx=CustomContext())
     assert "_t1 = 42;" in func.body
-    assert func.ret == "uint32_t"
+    assert func.ret_ty == "uint32_t"
 
 
 def test_context_getattr():

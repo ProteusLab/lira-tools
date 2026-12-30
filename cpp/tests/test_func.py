@@ -14,7 +14,7 @@ from lib.operand import Variable
 def test_declaration_definition():
     func = Func(
         name="f",
-        ret=OperandType.U32,
+        outputs=[Variable("_out", 32)],
         params=[Variable("a", 32), Variable("b", 32)],
         body="  return a + b;\n",
     )
@@ -29,12 +29,12 @@ uint32_t f(uint32_t a, uint32_t b)
 
 
 def test_call():
-    func = Func(name="f", ret=OperandType.VOID, params=[], body="")
+    func = Func(name="f", outputs=[], params=[], body="")
     assert func(Variable("a", 32), Variable("b", 32)) == "f(a, b)"
 
 
 def test_call_with_initializer():
-    func = Func(name="f", ret=OperandType.VOID, params=[], body="")
+    func = Func(name="f", outputs=[], params=[], body="")
     assert (
         func("DecCtx{.const_mask = 51}", Variable("machInst", 32))
         == "f(DecCtx{.const_mask = 51}, machInst)"
@@ -44,7 +44,7 @@ def test_call_with_initializer():
 def test_from_op():
     func = Func.from_op(Add(32))
     assert func.name == "add_32"
-    assert func.ret == OperandType.U32
+    assert func.ret_ty == OperandType.U32
     assert [p.name for p in func.params] == ["arg0", "arg1"]
     assert func.declaration == "uint32_t add_32(uint32_t arg0, uint32_t arg1);"
 
@@ -57,7 +57,7 @@ def test_from_op_missing_body():
 def test_from_env():
     func = Func.from_env(EnvironmentFunction("getPC", ["pc"], [], [32]))
     assert func.name == "getPC"
-    assert func.ret == OperandType.U32
+    assert func.ret_ty == OperandType.U32
     assert func.params == []
     assert func.declaration == "uint32_t getPC();"
 
@@ -82,12 +82,31 @@ def test_from_snippet_constraint(index):
     assert func.declaration == "bool constraint_0(uint32_t arg0);"
 
 
+def test_from_snippet_multi_output_tuple(index):
+    builder = SnippetBuilder(name="pair")
+    a = builder.input(0, 32)
+    b = builder.input(1, 32)
+    s = builder.add(a, b)
+    d = builder.and_(a, b)
+    builder.output(s, 0)
+    builder.output(d, 1)
+    snippet = builder.build()
+
+    func = Func.from_snippet(snippet, index)
+    assert func.ret_ty == "std::tuple<uint32_t, uint32_t>"
+    assert func.declaration == (
+        "std::tuple<uint32_t, uint32_t> pair(uint32_t arg0, uint32_t arg1);"
+    )
+    assert "return {_t3, _t4};" in func.body
+    assert "insn" not in func.body
+
+
 def test_from_snippet_missing_output(index):
     builder = SnippetBuilder(name="no_out")
     builder.input(0, 32)
     snippet = builder.build()
     func = Func.from_snippet(snippet, index)
-    assert func.ret == OperandType.VOID
+    assert func.ret_ty == OperandType.VOID
 
 
 def test_from_snippet_custom_function(index):
@@ -104,7 +123,7 @@ def test_from_snippet_custom_function(index):
 
     func = Func.from_snippet(snippet, index)
     assert func.name == "concat"
-    assert func.ret == OperandType.U32
+    assert func.ret_ty == OperandType.U32
     assert func.declaration == (
         "uint32_t concat(uint32_t arg0, uint32_t arg1, uint32_t arg2);"
     )
