@@ -14,10 +14,11 @@ namespace prot::isa {
 {%- for inst in insts %}
   k{{ inst.name }},
 {%- endfor %}
+  kUnknown,
   };
 
   struct Instruction {
-    Opcode m_opc;
+    Opcode m_opc{Opcode::kUnknown};
 {%- for i in range(num_operands) %}
     uint32_t operand{{ i }};
 {%- endfor %}
