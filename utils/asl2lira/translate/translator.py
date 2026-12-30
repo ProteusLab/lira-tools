@@ -1654,20 +1654,21 @@ class FunctionFactory:
     def __post_init__(self):
         self.contract_envs = dict(self.contract_envs)
 
-    def register_snippet(self, sb: SnippetBuilder, kind=None) -> str:
-        """Register a built snippet, deduplicating identical bodies."""
+    def register_snippet(self, sb: SnippetBuilder) -> str:
+        return self._register(sb, sb.name)
+
+    def register_constraint(self, sb: SnippetBuilder) -> str:
+        name = f"constraint_decode_{self._constraint_count}"
+        self._constraint_count += 1
+        return self._register(sb, name)
+
+    def _register(self, sb: SnippetBuilder, name: str) -> str:
         body = serialize_statement_seq(sb.seq.build())
         if body in self._registered_bodies:
             return self._registered_bodies[body]
-        if kind == "constraint":
-            name = f"constraint_decode_{self._constraint_count}"
-            self._constraint_count += 1
-            self.arch_builder.add_snippet(
-                Snippet(name=name, attributes=sb.attributes, seq=sb.seq.build())
-            )
-        else:
-            name = sb.name
-            self.arch_builder.add_snippet(sb.build())
+        self.arch_builder.add_snippet(
+            Snippet(name=name, attributes=sb.attributes, seq=sb.seq.build())
+        )
         self._registered_bodies[body] = name
         return name
 

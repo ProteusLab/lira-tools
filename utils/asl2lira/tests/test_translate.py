@@ -3,6 +3,15 @@ import pytest
 from lira.arch_ser_yaml import write_arch
 from lira.ir import Shape
 from lira.ir_ser_txt import serialize_statement_seq
+from lira.ir_std import (
+    StmtInput,
+    StmtKind,
+    StmtOp,
+    StmtOutput,
+    StmtRead,
+    StmtSnippet,
+    StmtWrite,
+)
 
 from conftest import build_arch
 
@@ -172,10 +181,14 @@ def test_pstate_system_register(arch):
     adc = _snippet(
         arch, "A64_dpreg_addsub_carry_ADC_32_addsub_carry_w64_op0" "_semantic"
     )
-    assert any(s.kind == "sys_reg.read" and s.specifier == "PSTATE.C" for s in adc.seq)
+    assert any(
+        s.kind == StmtKind.SYS_REG_READ and s.specifier == "PSTATE.C" for s in adc.seq
+    )
     # LDR reads PSTATE.EL through sys_reg.read
     ldr = _snippet(arch, "A64_ldst_ldst_pos_LDR_32_ldst_pos_w64_opc1_semantic")
-    assert any(s.kind == "sys_reg.read" and s.specifier == "PSTATE.EL" for s in ldr.seq)
+    assert any(
+        s.kind == StmtKind.SYS_REG_READ and s.specifier == "PSTATE.EL" for s in ldr.seq
+    )
 
 
 def test_sysregs_regs_asl(arch, has_regs):
@@ -199,24 +212,24 @@ def test_helper_snippets_wellformed(arch):
 
     awc = _snippet(arch, "AddWithCarry_64")
     seq = awc.seq
-    ins = [s for s in seq if s.kind == "input"]
+    ins = [s for s in seq if s.kind == StmtInput.kind]
     assert [s.outputs_types[0] for s in ins] == [64, 64, 1]
-    outs = [s for s in seq if s.kind == "output"]
+    outs = [s for s in seq if s.kind == StmtOutput.kind]
     assert len(outs) == 2
     assert [_width_of(seq, s.inputs[0]) for s in outs] == [64, 4]
 
     sr = _snippet(arch, "ShiftReg_64_w32x32x32")
     seq = sr.seq
-    ins = [s for s in seq if s.kind == "input"]
+    ins = [s for s in seq if s.kind == StmtInput.kind]
     assert [s.outputs_types[0] for s in ins] == [32, 32, 32]
-    outs = [s for s in seq if s.kind == "output"]
+    outs = [s for s in seq if s.kind == StmtOutput.kind]
     assert [_width_of(seq, s.inputs[0]) for s in outs] == [64]
 
     ds = _snippet(arch, "DecodeShift")
     seq = ds.seq
-    ins = [s for s in seq if s.kind == "input"]
+    ins = [s for s in seq if s.kind == StmtInput.kind]
     assert [s.outputs_types[0] for s in ins] == [2]
-    outs = [s for s in seq if s.kind == "output"]
+    outs = [s for s in seq if s.kind == StmtOutput.kind]
     assert [_width_of(seq, s.inputs[0]) for s in outs] == [32]
 
 
@@ -224,7 +237,9 @@ def test_alias_calls(arch):
     def aliases(name):
         s = _snippet(arch, name)
         return [
-            (st.specifier, st.outputs_types) for st in s.seq if st.kind == "snippet"
+            (st.specifier, st.outputs_types)
+            for st in s.seq
+            if st.kind == StmtSnippet.kind
         ]
 
     # ADD imm: SP{}/X{} accessor aliases + AddWithCarry{datasize} +
@@ -262,14 +277,14 @@ def test_alias_calls(arch):
 def test_neon_vector_shapes(arch):
     s = _snippet(arch, "A64_simd_dp_asimdsame_ADD_asimdsame_only_e8_w128_U0_semantic")
     seq = s.seq
-    reads = [st for st in seq if st.kind == "read" and st.specifier == "_Z"]
+    reads = [st for st in seq if st.kind == StmtRead.kind and st.specifier == "_Z"]
     assert len(reads) == 2
     assert reads[0].shape == Shape(16, None)
     assert reads[0].outputs_types == [8]
-    adds = [st for st in seq if st.kind == "op" and st.specifier == "add_8"]
+    adds = [st for st in seq if st.kind == StmtOp.kind and st.specifier == "add_8"]
     assert len(adds) == 1
     assert adds[0].shape == Shape(16, None)
-    writes = [st for st in seq if st.kind == "write"]
+    writes = [st for st in seq if st.kind == StmtWrite.kind]
     assert writes[0].shape == Shape(16, None)
 
 
@@ -280,15 +295,15 @@ def test_sve_dynamic_vector_shapes(arch):
         "_e8_opc0_semantic",
     )
     seq = s.seq
-    p_reads = [st for st in seq if st.kind == "read" and st.specifier == "_P"]
+    p_reads = [st for st in seq if st.kind == StmtRead.kind and st.specifier == "_P"]
     assert p_reads[0].shape == Shape(16, "VL_div_128")
     assert p_reads[0].outputs_types == [1]
-    z_reads = [st for st in seq if st.kind == "read" and st.specifier == "_Z"]
+    z_reads = [st for st in seq if st.kind == StmtRead.kind and st.specifier == "_Z"]
     assert z_reads[0].shape == Shape(16, "VL_div_128")
     assert z_reads[0].outputs_types == [8]
     sels = [st for st in seq if st.specifier == "select_8"]
     assert sels[0].shape == Shape(16, "VL_div_128")
-    writes = [st for st in seq if st.kind == "write"]
+    writes = [st for st in seq if st.kind == StmtWrite.kind]
     assert writes[0].shape == Shape(16, "VL_div_128")
 
 
@@ -311,11 +326,11 @@ def test_condition_holds_snippet(arch):
     s = _snippet(arch, "ConditionHolds")
     assert s is not None
     seq = s.seq
-    ins = [st for st in seq if st.kind == "input"]
+    ins = [st for st in seq if st.kind == StmtInput.kind]
     assert [i.outputs_types for i in ins] == [[4]]
-    outs = [st for st in seq if st.kind == "output"]
+    outs = [st for st in seq if st.kind == StmtOutput.kind]
     assert len(outs) == 1
-    assert any(st.kind == "sys_reg.read" for st in seq)
+    assert any(st.kind == StmtKind.SYS_REG_READ for st in seq)
 
 
 def test_ldr_mem_access(arch):
@@ -334,7 +349,7 @@ def test_decode_outputs_match_operands(arch):
     for instr in arch.instructions:
         assert len(instr.encoding.decode) == 1
         s = _snippet(arch, instr.encoding.decode[0])
-        n_out = len([st for st in s.seq if st.kind == "output"])
+        n_out = len([st for st in s.seq if st.kind == StmtOutput.kind])
         assert n_out == len(instr.operand_names), instr.name
         assert len(instr.operand_sizes) == len(instr.operand_names), instr.name
 
@@ -345,7 +360,7 @@ def test_constraint_snippet_shared(arch):
     assert len(names) == 1, names
     assert names == {"constraint_decode_0"}, names
     s = _snippet(arch, names.pop())
-    assert "dyn_const" in {st.kind for st in s.seq}
+    assert StmtKind.DYN_CONST in {st.kind for st in s.seq}
 
 
 def test_round_trip(arch, tmp_path):

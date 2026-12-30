@@ -5,17 +5,13 @@ and the mra_tools directive layer (__instruction/__encoding/__decode/...)."""
 
 from __future__ import annotations
 
-import sys
 from typing import Optional
 
 from asl2lira.ast import nodes as A
-from asl2lira.ast.enums import AslBinop, AslUnop
+from asl2lira.ast.enums import AslBinop, AslLitKind, AslUnop
 from asl2lira.errors import AslParseError
 from asl2lira.asllib.lexer import TokenStream
 from asl2lira.asllib.tokens import Tok, Token
-
-# The A64 decode trees in arch_decode.asl nest cases hundreds of levels deep.
-sys.setrecursionlimit(50000)
 
 _LAYOUT = (Tok.EOL, Tok.INDENT, Tok.DEDENT)
 
@@ -1513,7 +1509,7 @@ class Parser:
 
     def _const_int(self, e: A.Expr) -> Optional[int]:
         if isinstance(e, A.Literal):
-            if e.kind == "int":
+            if e.kind == AslLitKind.INT:
                 v = str(e.value)
                 return int(v, 16) if v.lower().startswith("0x") else int(v)
         return None

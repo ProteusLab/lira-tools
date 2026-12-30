@@ -1,6 +1,7 @@
 """Parser tests for ASLv1 (2026 ISA pack dialect)."""
 
 from asl2lira.ast import nodes as A
+from asl2lira.ast.enums import AslConstraintKind, AslGlobalStorageKind
 from asl2lira.asllib.parser import parse
 
 
@@ -198,7 +199,7 @@ def test_instruction_zipq2():
     assert isinstance(esize, A.Decl)
     assert esize.ty is not None
     assert len(esize.ty.constraints) == 1
-    assert esize.ty.constraints[0].kind == "pending"
+    assert esize.ty.constraints[0].kind == AslConstraintKind.PENDING
     # execute: for loops with *: slices + setter call Z{VL}(d) = result
     ex = d.execute
     assert isinstance(ex[-1], A.Assign)
@@ -366,7 +367,7 @@ def test_stmt_multi_var_decl():
     ss = stmts_of("""    var a, b : bits(64);""")
     s = ss[0]
     assert isinstance(s, A.Decl)
-    assert s.kind == "var"
+    assert s.kind == AslGlobalStorageKind.VAR
     assert s.names == ["a", "b"]
     assert s.init is None
 
@@ -421,7 +422,7 @@ def test_stmt_while_looplimit():
 
 def test_top_decl_constant():
     d = first_decl("""constant EL3 : bits(2) = '11';""", A.GlobalStorage, "EL3")
-    assert d.kind == "constant"
+    assert d.kind == AslGlobalStorageKind.CONSTANT
     assert isinstance(d.init, A.Literal)
 
 

@@ -478,7 +478,7 @@ def _emit_variant(
     masked = csb.and_(raw, csb.dyn_const("const_mask", 32))
     result = csb.eq(masked, csb.dyn_const("const_encoding_part", 32))
     csb.output(result, 0)
-    constraint_name = factory.register_snippet(csb, kind="constraint")
+    constraint_name = factory.register_constraint(csb)
     used_ops.update(csb.operations_map)
 
     encoding = InstructionEncoding(

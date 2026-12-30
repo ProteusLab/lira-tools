@@ -13,7 +13,7 @@ from asl2lira import arch_model
 from asl2lira.ast import nodes as A
 from asl2lira.ast import tree_walk as _tree_walk
 from asl2lira.ast import visitor as _visitor
-from asl2lira.ast.enums import AslLitKind
+from asl2lira.ast.enums import AslGlobalStorageKind, AslLitKind
 from asl2lira.asllib import parser as _parser
 from asl2lira.errors import AslError
 from asl2lira.translate.helpers import TRANSLATOR_ACCESSORS
@@ -173,7 +173,7 @@ def _collect_enums(decls: list) -> dict[str, int]:
         # v1 `constant NAME : bits(n) = '...';` globals (EL0..EL3 etc.)
         elif (
             isinstance(d, A.GlobalStorage)
-            and d.kind == "constant"
+            and d.kind == AslGlobalStorageKind.CONSTANT
             and isinstance(d.init, A.Literal)
         ):
             lit = d.init
@@ -255,7 +255,7 @@ def _build_factory(
 
     globals_: set[str] = set()
     for d in decls:
-        if isinstance(d, A.GlobalStorage) and d.kind != "constant":
+        if isinstance(d, A.GlobalStorage) and d.kind != AslGlobalStorageKind.CONSTANT:
             globals_.add(d.name)
         elif isinstance(d, A.VarDecls):
             globals_.update(n for n in d.names if n is not None)
