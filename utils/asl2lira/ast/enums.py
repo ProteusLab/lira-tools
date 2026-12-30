@@ -149,17 +149,15 @@ class AslLitKind(str, Enum):
 
 class AslConstraintKind(str, Enum):
     """Integer-constraint kinds (AST.mli ``constraint_kind``)."""
+
     PENDING = "pending"
     EXACT = "exact"
     RANGE = "range"
 
 
 class AslGlobalStorageKind(str, Enum):
-    """Global-storage declaration kinds (AST.mli ``global_storage_kind``).
+    """Global-storage declaration kinds (AST.mli ``global_storage_kind``)."""
 
-    Declarations (:class:`asl2lira.ast.nodes.Decl`) use the subset
-    ``let``/``var``/``constant``.
-    """
     LET = "let"
     CONSTANT = "constant"
     VAR = "var"
