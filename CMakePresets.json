@@ -16,6 +16,29 @@
       }
     },
     {
+      "name": "ARM-ASL-Base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "ARCH_TARGET": "A64",
+        "ARCH_SOURCE": "ASL"
+      }
+    },
+    {
+      "name": "ARM-ASL-Release",
+      "inherits": "ARM-ASL-Base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "ARM-ASL-Debug",
+      "inherits": "ARM-ASL-Base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
       "name": "Default-Release",
       "inherits": "Base",
       "cacheVariables": {
@@ -55,6 +78,14 @@
   ],
   "buildPresets": [
     {
+      "name": "ARM-ASL-Release",
+      "configurePreset": "ARM-ASL-Release"
+    },
+    {
+      "name": "ARM-ASL-Debug",
+      "configurePreset": "ARM-ASL-Debug"
+    },
+    {
       "name": "Default-Release",
       "configurePreset": "Default-Release"
     },
@@ -76,6 +107,26 @@
     }
   ],
   "testPresets": [
+    {
+      "name": "ARM-ASL-Release",
+      "configurePreset": "ARM-ASL-Release",
+      "execution": {
+        "jobs": 16
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "ARM-ASL-Debug",
+      "configurePreset": "ARM-ASL-Debug",
+      "execution": {
+        "jobs": 16
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
     {
       "name": "Default-Release",
       "configurePreset": "Default-Release",
